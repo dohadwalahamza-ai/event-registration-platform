@@ -171,8 +171,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         ]
       );
 
-      // If fields are passed, sync them
-      if (Array.isArray(form.fields)) {
+      // If fields are passed, sync them safely (guard against accidental wipe from partial payload)
+      if (Array.isArray(form.fields) && form.fields.length > 0) {
         await query(`DELETE FROM form_fields WHERE form_id = $1`, [form.id]);
 
         for (let idx = 0; idx < form.fields.length; idx++) {
