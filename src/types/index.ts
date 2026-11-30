@@ -25,6 +25,7 @@ export interface FieldOption {
   label: string;
   value: string;
   destination_section_id?: string;
+  is_other?: boolean;
 }
 
 export type ConditionalOperator =

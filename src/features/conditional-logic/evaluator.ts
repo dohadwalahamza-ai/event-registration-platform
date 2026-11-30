@@ -11,32 +11,58 @@ export function checkSingleRule(
   const targetVal = rule.value;
 
   switch (rule.operator) {
-    case 'equals':
+    case 'equals': {
       if (typeof answer === 'boolean') {
         return Boolean(targetVal) === answer;
       }
       if (answer === undefined || answer === null) {
         return targetVal === '' || targetVal === null || targetVal === undefined;
       }
-      return String(answer).trim().toLowerCase() === String(targetVal).trim().toLowerCase();
+      const ansStr = String(answer).trim().toLowerCase();
+      const tgtStr = String(targetVal).trim().toLowerCase();
+      if (ansStr === tgtStr) return true;
+      if (tgtStr === 'other' && (ansStr.startsWith('other:') || ansStr.startsWith('other :'))) {
+        return true;
+      }
+      return false;
+    }
 
-    case 'not_equals':
+    case 'not_equals': {
       if (typeof answer === 'boolean') {
         return Boolean(targetVal) !== answer;
       }
       if (answer === undefined || answer === null) {
         return targetVal !== '' && targetVal !== null && targetVal !== undefined;
       }
-      return String(answer).trim().toLowerCase() !== String(targetVal).trim().toLowerCase();
-
-    case 'contains':
-      if (!answer) return false;
-      if (Array.isArray(answer)) {
-        return answer.some((item) =>
-          String(item).toLowerCase().includes(String(targetVal).toLowerCase())
-        );
+      const ansStr = String(answer).trim().toLowerCase();
+      const tgtStr = String(targetVal).trim().toLowerCase();
+      if (ansStr === tgtStr) return false;
+      if (tgtStr === 'other' && (ansStr.startsWith('other:') || ansStr.startsWith('other :'))) {
+        return false;
       }
-      return String(answer).toLowerCase().includes(String(targetVal).toLowerCase());
+      return true;
+    }
+
+    case 'contains': {
+      if (!answer) return false;
+      const tgtStr = String(targetVal).toLowerCase();
+      if (Array.isArray(answer)) {
+        return answer.some((item) => {
+          const itemStr = String(item).toLowerCase();
+          if (itemStr.includes(tgtStr)) return true;
+          if (tgtStr === 'other' && (itemStr.startsWith('other:') || itemStr.startsWith('other :'))) {
+            return true;
+          }
+          return false;
+        });
+      }
+      const ansStr = String(answer).toLowerCase();
+      if (ansStr.includes(tgtStr)) return true;
+      if (tgtStr === 'other' && (ansStr.startsWith('other:') || ansStr.startsWith('other :'))) {
+        return true;
+      }
+      return false;
+    }
 
     case 'is_empty':
       if (answer === undefined || answer === null || answer === '') return true;
@@ -217,6 +243,14 @@ export function validateFormSubmission(
         (field.field_type === 'consent_checkbox' && val !== true)
       ) {
         errors[field.field_key] = `${field.label} is required.`;
+        continue;
+      }
+      if (val === 'Other') {
+        errors[field.field_key] = `Please specify your answer for "${field.label}".`;
+        continue;
+      }
+      if (Array.isArray(val) && val.includes('Other')) {
+        errors[field.field_key] = `Please specify your answer for "${field.label}".`;
         continue;
       }
     }

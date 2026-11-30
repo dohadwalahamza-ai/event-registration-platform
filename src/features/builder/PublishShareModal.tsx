@@ -22,6 +22,7 @@ import {
 import { Badge } from '../../generic-ui/components/Badge';
 import { useToast } from '../../generic-ui/ToastContext';
 import { StorageService } from '../../services/storage';
+import { stripHtml } from '../../utils/sanitizeHtml';
 
 interface PublishShareModalProps {
   isOpen: boolean;
@@ -220,7 +221,9 @@ export const PublishShareModal: React.FC<PublishShareModalProps> = ({
   };
 
   const handleWhatsAppShare = () => {
-    const venueText = form.venue && form.venue !== 'NA' ? `\n📍 Venue: ${form.venue}` : '';
+    const cleanTitle = stripHtml(form.title) || form.title;
+    const cleanVenue = form.venue && form.venue !== 'NA' ? stripHtml(form.venue) : '';
+    const venueText = cleanVenue ? `\n📍 Venue: ${cleanVenue}` : '';
     const dateText = form.event_date
       ? `\n📅 Date: ${new Date(form.event_date).toLocaleDateString(undefined, {
           weekday: 'short',
@@ -229,17 +232,18 @@ export const PublishShareModal: React.FC<PublishShareModalProps> = ({
           year: 'numeric',
         })}`
       : '';
-    const text = `🏸 *Event Registration is Open!*\n\n*${form.title}*${dateText}${venueText}\n\n👉 *Register online here:*\n${cleanUrl}`;
+    const text = `🏸 *Event Registration is Open!*\n\n*${cleanTitle}*${dateText}${venueText}\n\n👉 *Register online here:*\n${cleanUrl}`;
     const whatsappUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
     window.open(whatsappUrl, '_blank');
   };
 
   const handleNativeShare = async () => {
+    const cleanTitle = stripHtml(form.title) || form.title;
     if (navigator.share) {
       try {
         await navigator.share({
-          title: form.title,
-          text: `Register for ${form.title}:`,
+          title: cleanTitle,
+          text: `Register for ${cleanTitle}:`,
           url: cleanUrl,
         });
       } catch {

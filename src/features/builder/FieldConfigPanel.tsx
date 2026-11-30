@@ -80,11 +80,33 @@ export const FieldConfigPanel: React.FC<FieldConfigPanelProps> = ({
     handleUpdate({ options: [...currentOptions, newOption] });
   };
 
+  const handleAddOtherOption = () => {
+    const currentOptions = field.options || [];
+    const newOption: FieldOption = {
+      id: `opt-other-${Math.random().toString(36).substring(2, 7)}`,
+      label: 'Other',
+      value: 'Other',
+      is_other: true,
+    };
+    handleUpdate({ options: [...currentOptions, newOption] });
+  };
+
   const handleUpdateOption = (id: string, label: string) => {
     const currentOptions = field.options || [];
+    const isOtherName =
+      label.trim().toLowerCase() === 'other' ||
+      label.trim().toLowerCase() === 'other...' ||
+      label.trim().toLowerCase() === 'others';
     handleUpdate({
       options: currentOptions.map((opt) =>
-        opt.id === id ? { ...opt, label, value: label } : opt
+        opt.id === id
+          ? {
+              ...opt,
+              label,
+              value: label,
+              is_other: opt.is_other || isOtherName,
+            }
+          : opt
       ),
     });
   };
@@ -101,6 +123,14 @@ export const FieldConfigPanel: React.FC<FieldConfigPanelProps> = ({
   const isNumberField = field.field_type === 'number';
   const isMediaField = ['file_upload', 'photo_upload'].includes(field.field_type);
   const isSectionHeading = field.field_type === 'section_heading';
+
+  const hasOtherOption = (field.options || []).some(
+    (opt) =>
+      opt.is_other ||
+      opt.label?.trim().toLowerCase() === 'other' ||
+      opt.label?.trim().toLowerCase() === 'other...' ||
+      opt.value?.trim().toLowerCase() === 'other'
+  );
 
   const availableSections = allFields
     .filter((f) => f.field_type === 'section_heading' && f.id !== field.id)
@@ -372,37 +402,70 @@ export const FieldConfigPanel: React.FC<FieldConfigPanelProps> = ({
 
             <div className="flex items-center justify-between pt-1">
               <span className="font-semibold text-slate-700">Choice Options</span>
-              <button
-                onClick={handleAddOption}
-                className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-700 font-semibold py-1 px-2 rounded-lg hover:bg-indigo-50 transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Add Option
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleAddOption}
+                  className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-700 font-semibold py-1 px-2 rounded-lg hover:bg-indigo-50 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add Option
+                </button>
+                {!hasOtherOption && (
+                  <button
+                    type="button"
+                    onClick={handleAddOtherOption}
+                    className="flex items-center gap-1 text-xs text-emerald-600 hover:text-emerald-700 font-semibold py-1 px-2 rounded-lg hover:bg-emerald-50 transition-colors"
+                    title="Add an 'Other' option with manual text box input"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add &quot;Other&quot;
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="space-y-2.5">
-              {(field.options || []).map((opt, idx) => (
-                <div key={opt.id} className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] text-slate-400 w-4 font-mono font-bold">{idx + 1}.</span>
-                    <input
-                      type="text"
-                      value={opt.label}
-                      onChange={(e) => handleUpdateOption(opt.id, e.target.value)}
-                      placeholder="Option label"
-                      className="flex-1 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:bg-white focus:ring-1 focus:ring-indigo-500"
-                    />
-                    {(field.options || []).length > 1 && (
-                      <button
-                        onClick={() => handleRemoveOption(opt.id)}
-                        className="text-slate-400 hover:text-rose-600 p-1 rounded hover:bg-slate-100"
-                        title="Delete option"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+              {(field.options || []).map((opt, idx) => {
+                const isOther =
+                  opt.is_other ||
+                  opt.label?.trim().toLowerCase() === 'other' ||
+                  opt.label?.trim().toLowerCase() === 'other...' ||
+                  opt.value?.trim().toLowerCase() === 'other';
+
+                return (
+                  <div key={opt.id} className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] text-slate-400 w-4 font-mono font-bold">{idx + 1}.</span>
+                      <input
+                        type="text"
+                        value={opt.label}
+                        onChange={(e) => handleUpdateOption(opt.id, e.target.value)}
+                        placeholder="Option label"
+                        className="flex-1 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:bg-white focus:ring-1 focus:ring-indigo-500"
+                      />
+                      {isOther && (
+                        <span className="text-[9px] font-bold text-emerald-700 bg-emerald-100/80 border border-emerald-200 px-1.5 py-0.5 rounded-md shrink-0">
+                          Text Box
+                        </span>
+                      )}
+                      {(field.options || []).length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveOption(opt.id)}
+                          className="text-slate-400 hover:text-rose-600 p-1 rounded hover:bg-slate-100"
+                          title="Delete option"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {isOther && (
+                      <p className="text-[10px] text-emerald-600 font-medium pl-6">
+                        ✏️ Respondents selecting this will get a text box to enter their custom answer.
+                      </p>
                     )}
-                  </div>
 
                   {/* Destination section routing (single choice) */}
                   {field.field_type !== 'checkbox' && availableSections.length > 0 && (
@@ -431,8 +494,9 @@ export const FieldConfigPanel: React.FC<FieldConfigPanelProps> = ({
                     </div>
                   )}
                 </div>
-              ))}
-            </div>
+              );
+            })}
+          </div>
           </div>
         )}
 

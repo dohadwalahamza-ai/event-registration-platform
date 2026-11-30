@@ -30,6 +30,13 @@ interface FieldRendererProps {
   formId?: string;
 }
 
+const isOtherOption = (opt?: any): boolean => {
+  if (!opt) return false;
+  if (opt.is_other) return true;
+  const clean = (opt.label || opt.value || '').trim().toLowerCase();
+  return clean === 'other' || clean === 'other...' || clean === 'others' || clean.startsWith('other (');
+};
+
 export const FieldRenderer: React.FC<FieldRendererProps> = ({
   field,
   value,
@@ -333,27 +340,73 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
         {field.field_type === 'radio' && (
           <div className="space-y-2">
             {(field.options || []).map((opt) => {
-              const isSelected = value === opt.value;
+              const isOther = isOtherOption(opt);
+              const isSelected = isOther
+                ? Boolean(
+                    value === opt.value ||
+                    value === 'Other' ||
+                    (typeof value === 'string' &&
+                      (value.startsWith('Other: ') || (opt.value && value.startsWith(`${opt.value}: `))))
+                  )
+                : value === opt.value;
+
+              const otherCustomText =
+                isOther && typeof value === 'string'
+                  ? value.startsWith('Other: ')
+                    ? value.slice(7)
+                    : opt.value && value.startsWith(`${opt.value}: `)
+                    ? value.slice(opt.value.length + 2)
+                    : ''
+                  : '';
+
               return (
-                <label
+                <div
                   key={opt.id}
-                  className={`flex items-center gap-3 p-3 rounded-xl border text-sm font-medium cursor-pointer transition-all select-none ${
+                  className={`rounded-xl border transition-all ${
                     isSelected
                       ? 'border-indigo-600 bg-indigo-50/40 text-indigo-900 shadow-xs'
                       : 'border-slate-200 hover:border-slate-300 bg-white text-slate-700'
                   }`}
                 >
-                  <input
-                    type="radio"
-                    name={field.field_key}
-                    value={opt.value}
-                    checked={isSelected}
-                    disabled={disabled}
-                    onChange={() => onChange?.(opt.value)}
-                    className="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
-                  />
-                  <span>{opt.label}</span>
-                </label>
+                  <label className="flex items-center gap-3 p-3 text-sm font-medium cursor-pointer select-none">
+                    <input
+                      type="radio"
+                      name={field.field_key}
+                      value={opt.value}
+                      checked={isSelected}
+                      disabled={disabled}
+                      onChange={() => {
+                        if (isOther) {
+                          onChange?.(otherCustomText.trim() ? `Other: ${otherCustomText.trim()}` : 'Other');
+                        } else {
+                          onChange?.(opt.value);
+                        }
+                      }}
+                      className="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+
+                  {/* Manual input box for Other option */}
+                  {isOther && (isSelected || disabled) && (
+                    <div className="px-3 pb-3 pt-0 animate-fade-in">
+                      <div className="pl-7">
+                        <input
+                          type="text"
+                          disabled={disabled}
+                          placeholder="Please enter your answer..."
+                          value={otherCustomText}
+                          onChange={(e) => {
+                            const text = e.target.value;
+                            onChange?.(text.trim() ? `Other: ${text}` : 'Other');
+                          }}
+                          autoFocus={!disabled && isSelected && !otherCustomText}
+                          className="w-full px-3 py-2 text-sm bg-white border border-indigo-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-600 transition-all shadow-xs"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -364,54 +417,178 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
           <div className="space-y-2">
             {(field.options || []).map((opt) => {
               const currentList = Array.isArray(value) ? value : [];
-              const isChecked = currentList.includes(opt.value);
+              const isOther = isOtherOption(opt);
+
+              const isChecked = isOther
+                ? currentList.some(
+                    (v: any) =>
+                      typeof v === 'string' &&
+                      (v === opt.value ||
+                        v === 'Other' ||
+                        v.startsWith('Other: ') ||
+                        (opt.value && v.startsWith(`${opt.value}: `)))
+                  )
+                : currentList.includes(opt.value);
+
+              const otherValItem = isOther
+                ? currentList.find(
+                    (v: any) =>
+                      typeof v === 'string' &&
+                      (v === opt.value ||
+                        v === 'Other' ||
+                        v.startsWith('Other: ') ||
+                        (opt.value && v.startsWith(`${opt.value}: `)))
+                  )
+                : null;
+
+              const otherCustomText =
+                typeof otherValItem === 'string'
+                  ? otherValItem.startsWith('Other: ')
+                    ? otherValItem.slice(7)
+                    : opt.value && otherValItem.startsWith(`${opt.value}: `)
+                    ? otherValItem.slice(opt.value.length + 2)
+                    : ''
+                  : '';
+
+              const removeOtherFromList = (list: any[]) =>
+                list.filter(
+                  (v: any) =>
+                    !(
+                      typeof v === 'string' &&
+                      (v === opt.value ||
+                        v === 'Other' ||
+                        v.startsWith('Other: ') ||
+                        (opt.value && v.startsWith(`${opt.value}: `)))
+                    )
+                );
+
               return (
-                <label
+                <div
                   key={opt.id}
-                  className={`flex items-center gap-3 p-3 rounded-xl border text-sm font-medium cursor-pointer transition-all select-none ${
+                  className={`rounded-xl border transition-all ${
                     isChecked
                       ? 'border-indigo-600 bg-indigo-50/40 text-indigo-900 shadow-xs'
                       : 'border-slate-200 hover:border-slate-300 bg-white text-slate-700'
                   }`}
                 >
-                  <input
-                    type="checkbox"
-                    checked={isChecked}
-                    disabled={disabled}
-                    onChange={(e) => {
-                      if (e.target.checked) {
-                        onChange?.([...currentList, opt.value]);
-                      } else {
-                        onChange?.(currentList.filter((v: any) => v !== opt.value));
-                      }
-                    }}
-                    className="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500"
-                  />
-                  <span>{opt.label}</span>
-                </label>
+                  <label className="flex items-center gap-3 p-3 text-sm font-medium cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      disabled={disabled}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          if (isOther) {
+                            onChange?.([...removeOtherFromList(currentList), otherCustomText.trim() ? `Other: ${otherCustomText.trim()}` : 'Other']);
+                          } else {
+                            onChange?.([...currentList, opt.value]);
+                          }
+                        } else {
+                          if (isOther) {
+                            onChange?.(removeOtherFromList(currentList));
+                          } else {
+                            onChange?.(currentList.filter((v: any) => v !== opt.value));
+                          }
+                        }
+                      }}
+                      className="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500"
+                    />
+                    <span>{opt.label}</span>
+                  </label>
+
+                  {/* Manual input box for Other checkbox */}
+                  {isOther && (isChecked || disabled) && (
+                    <div className="px-3 pb-3 pt-0 animate-fade-in">
+                      <div className="pl-7">
+                        <input
+                          type="text"
+                          disabled={disabled}
+                          placeholder="Please enter your answer..."
+                          value={otherCustomText}
+                          onChange={(e) => {
+                            const text = e.target.value;
+                            const newOtherVal = text.trim() ? `Other: ${text}` : 'Other';
+                            onChange?.([...removeOtherFromList(currentList), newOtherVal]);
+                          }}
+                          autoFocus={!disabled && isChecked && !otherCustomText}
+                          className="w-full px-3 py-2 text-sm bg-white border border-indigo-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-600 transition-all shadow-xs"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
         )}
 
         {/* Dropdown */}
-        {field.field_type === 'dropdown' && (
-          <select
-            value={value || ''}
-            disabled={disabled}
-            onChange={(e) => onChange?.(e.target.value)}
-            className={`w-full px-4 py-2.5 text-sm bg-white border rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
-              error ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
-            }`}
-          >
-            <option value="">-- Choose an option --</option>
-            {(field.options || []).map((opt) => (
-              <option key={opt.id} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        )}
+        {field.field_type === 'dropdown' && (() => {
+          const otherOpt = (field.options || []).find((opt) => isOtherOption(opt));
+          const isOtherSelected = Boolean(
+            otherOpt &&
+              (value === otherOpt.value ||
+                value === 'Other' ||
+                (typeof value === 'string' &&
+                  (value.startsWith('Other: ') || (otherOpt.value && value.startsWith(`${otherOpt.value}: `)))))
+          );
+
+          const otherCustomText =
+            isOtherSelected && typeof value === 'string'
+              ? value.startsWith('Other: ')
+                ? value.slice(7)
+                : otherOpt?.value && value.startsWith(`${otherOpt.value}: `)
+                ? value.slice(otherOpt.value.length + 2)
+                : ''
+              : '';
+
+          const selectValue = isOtherSelected ? (otherOpt?.value || 'Other') : (value || '');
+
+          return (
+            <div className="space-y-2">
+              <select
+                value={selectValue}
+                disabled={disabled}
+                onChange={(e) => {
+                  const selectedVal = e.target.value;
+                  if (otherOpt && selectedVal === otherOpt.value) {
+                    onChange?.(otherCustomText.trim() ? `Other: ${otherCustomText.trim()}` : 'Other');
+                  } else {
+                    onChange?.(selectedVal);
+                  }
+                }}
+                className={`w-full px-4 py-2.5 text-sm bg-white border rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
+                  error ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
+                }`}
+              >
+                <option value="">-- Choose an option --</option>
+                {(field.options || []).map((opt) => (
+                  <option key={opt.id} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+
+              {/* Manual input box for Dropdown Other option */}
+              {isOtherSelected && (
+                <div className="pt-1 animate-fade-in">
+                  <input
+                    type="text"
+                    disabled={disabled}
+                    placeholder="Please enter your answer..."
+                    value={otherCustomText}
+                    onChange={(e) => {
+                      const text = e.target.value;
+                      onChange?.(text.trim() ? `Other: ${text}` : 'Other');
+                    }}
+                    autoFocus={!disabled && !otherCustomText}
+                    className="w-full px-4 py-2.5 text-sm bg-white border border-indigo-200 rounded-xl text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-600 transition-all shadow-xs"
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Yes / No Toggle buttons */}
         {field.field_type === 'yes_no' && (

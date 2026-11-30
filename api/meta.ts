@@ -17,6 +17,28 @@ function escapeHtml(str: string): string {
     .replace(/>/g, '&gt;');
 }
 
+export function cleanText(raw?: string | null): string {
+  if (!raw || typeof raw !== 'string') return '';
+  return raw
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
+    .replace(/<[^>]*>?/gm, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/^#+\s+/gm, '')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/(\*|_)(.*?)\1/g, '$2')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/`{1,3}[^`]*`{1,3}/g, '')
+    .replace(/^[-*+]\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const slug = (typeof req.query.slug === 'string' ? req.query.slug : Array.isArray(req.query.slug) ? req.query.slug[0] : '')
     .trim()
@@ -42,9 +64,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       if (result.rows.length > 0) {
         const data = result.rows[0];
-        if (data.title) formTitle = `${data.title} | Event Registration`;
-        if (data.description) formDesc = data.description;
-        else formDesc = `Register online for ${data.title}. Fill out the official registration form to participate.`;
+        const rawTitle = cleanText(data.title);
+        if (rawTitle) formTitle = `${rawTitle} | Event Registration`;
+        
+        if (data.description) {
+          const cleaned = cleanText(data.description);
+          formDesc = cleaned.length > 250 ? cleaned.slice(0, 247) + '...' : (cleaned || formDesc);
+        } else {
+          formDesc = `Register online for ${rawTitle || 'event'}. Fill out the official registration form to participate.`;
+        }
         if (data.cover_image_url) formImage = data.cover_image_url;
       }
     } catch (e) {
