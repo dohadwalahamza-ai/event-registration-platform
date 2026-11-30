@@ -42,6 +42,7 @@ import {
   Share2,
   Copy,
   Link,
+  Maximize2,
 } from 'lucide-react';
 import { Button } from '../../generic-ui/components/Button';
 import { Badge } from '../../generic-ui/components/Badge';
@@ -137,6 +138,18 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
   // Live Sheet Share Modal state
   const [isShareSheetModalOpen, setIsShareSheetModalOpen] = useState(false);
   const [copiedLinkType, setCopiedLinkType] = useState<'sheet' | 'csv' | 'formula' | null>(null);
+
+  // Full-screen photo lightbox state
+  const [lightboxPhotoUrl, setLightboxPhotoUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!lightboxPhotoUrl) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxPhotoUrl(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [lightboxPhotoUrl]);
 
   const { success, error } = useToast();
 
@@ -468,16 +481,39 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
     }
   };
 
-  // Helper to extract clean photo URL from submission data
+  // Helper to determine if a value is genuinely an image (data URL or image URL), NOT a generic web link
+  const isImageDataOrUrl = (val: unknown): boolean => {
+    if (typeof val !== 'string') return false;
+    const trimmed = val.trim();
+    if (trimmed.startsWith('data:image/')) return true;
+    if (/^https?:\/\/.*\.(jpe?g|png|webp|gif|svg|avif|bmp)(\?.*)?$/i.test(trimmed)) return true;
+    if (trimmed.includes('event-uploads/') || trimmed.includes('/storage/v1/object/public/event-assets/')) return true;
+    return false;
+  };
+
+  // Helper to extract clean photo URL from submission data (only genuine images, NOT generic links)
   const getPlayerPhoto = (sub: Submission): string | null => {
     const data = sub.submission_data || {};
-    if (data.passport_photo && typeof data.passport_photo === 'string') return data.passport_photo;
-    if (data.photo && typeof data.photo === 'string') return data.photo;
-    if (data.profile_photo && typeof data.profile_photo === 'string') return data.profile_photo;
-    if (data.avatar && typeof data.avatar === 'string') return data.avatar;
+    // 1. Check known image keys
+    if (isImageDataOrUrl(data.passport_photo)) return data.passport_photo as string;
+    if (isImageDataOrUrl(data.photo)) return data.photo as string;
+    if (isImageDataOrUrl(data.profile_photo)) return data.profile_photo as string;
+    if (isImageDataOrUrl(data.avatar)) return data.avatar as string;
+
+    // 2. Form field check: if field is explicitly 'photo_upload'
+    const matchedForm = forms.find((f) => isSubmissionForForm(sub, f));
+    if (matchedForm?.fields) {
+      for (const f of matchedForm.fields) {
+        if (f.field_type === 'photo_upload' && isImageDataOrUrl(data[f.field_key])) {
+          return data[f.field_key] as string;
+        }
+      }
+    }
+
+    // 3. Fallback: only genuine data:image or image URLs across all submission fields
     for (const val of Object.values(data)) {
-      if (typeof val === 'string' && (val.startsWith('http') || val.startsWith('data:image'))) {
-        return val;
+      if (isImageDataOrUrl(val)) {
+        return val as string;
       }
     }
     return null;
@@ -1139,13 +1175,26 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-3">
                             {photo ? (
-                              <img
-                                src={photo}
-                                alt={sub.applicant_name || 'Player'}
-                                loading="lazy"
-                                decoding="async"
-                                className="w-9 h-9 rounded-xl object-cover border border-slate-200 shadow-2xs shrink-0"
-                              />
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setLightboxPhotoUrl(photo);
+                                }}
+                                className="relative group/avatar cursor-pointer shrink-0"
+                                title="Click to view photo full screen"
+                              >
+                                <img
+                                  src={photo}
+                                  alt={sub.applicant_name || 'Player'}
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="w-9 h-9 rounded-xl object-cover border border-slate-200 shadow-2xs group-hover/avatar:scale-105 transition-transform"
+                                />
+                                <div className="absolute inset-0 bg-slate-900/40 rounded-xl opacity-0 group-hover/avatar:opacity-100 flex items-center justify-center text-white text-[8px] font-bold transition-opacity">
+                                  <Maximize2 className="w-3.5 h-3.5" />
+                                </div>
+                              </button>
                             ) : (
                               <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-500 to-violet-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
                                 {(sub.applicant_name || 'P').slice(0, 2).toUpperCase()}
@@ -1407,22 +1456,22 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
                   {/* Photo / Avatar */}
                   <div className="relative shrink-0">
                     {photo ? (
-                      <div className="relative group">
+                      <div
+                        onClick={() => setLightboxPhotoUrl(photo)}
+                        className="relative group cursor-pointer"
+                        title="Click to view full screen"
+                      >
                         <img
                           src={photo}
                           alt={selectedSubmission.applicant_name || 'Participant'}
                           loading="lazy"
                           decoding="async"
-                          className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-white/20 shadow-lg"
+                          className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover border-2 border-white/20 shadow-lg group-hover:opacity-90 transition-opacity"
                         />
-                        <a
-                          href={photo}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="absolute inset-0 bg-slate-900/60 rounded-2xl opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-[11px] font-bold transition-opacity"
-                        >
-                          View Full
-                        </a>
+                        <div className="absolute inset-0 bg-slate-900/60 rounded-2xl opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-[11px] font-bold transition-opacity">
+                          <Maximize2 className="w-4 h-4 mr-1" />
+                          <span>View Full</span>
+                        </div>
                       </div>
                     ) : (
                       <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-tr from-indigo-500 to-violet-500 text-white font-extrabold text-2xl flex items-center justify-center border-2 border-white/20 shadow-lg">
@@ -1583,11 +1632,11 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
                           val !== '' &&
                           !(Array.isArray(val) && val.length === 0);
 
-                        // Photo / Image upload
+                        // 1. Photo / Image upload (genuine images only)
                         if (
                           isAnswered &&
                           typeof val === 'string' &&
-                          (val.startsWith('http') || val.startsWith('data:image'))
+                          (field.field_type === 'photo_upload' || isImageDataOrUrl(val))
                         ) {
                           return (
                             <div
@@ -1596,23 +1645,64 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
                             >
                               <span className="text-xs font-bold text-slate-700 block">{field.label}</span>
                               <div className="flex items-center gap-3">
-                                <img
-                                  src={val}
-                                  alt={field.label}
-                                  loading="lazy"
-                                  decoding="async"
-                                  className="w-20 h-20 object-cover rounded-xl border border-slate-200 shadow-2xs"
-                                />
-                                <a
-                                  href={val}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="text-xs text-indigo-600 hover:text-indigo-800 font-bold flex items-center gap-1"
+                                <button
+                                  type="button"
+                                  onClick={() => setLightboxPhotoUrl(val)}
+                                  className="relative group cursor-pointer shrink-0 rounded-xl overflow-hidden"
+                                  title="Click to view photo full screen"
                                 >
-                                  <ExternalLink className="w-3.5 h-3.5" />
-                                  <span>Open Attachment</span>
-                                </a>
+                                  <img
+                                    src={val}
+                                    alt={field.label}
+                                    loading="lazy"
+                                    decoding="async"
+                                    className="w-20 h-20 object-cover rounded-xl border border-slate-200 shadow-2xs group-hover:scale-105 transition-transform"
+                                  />
+                                  <div className="absolute inset-0 bg-slate-900/40 rounded-xl opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-[10px] font-bold transition-opacity">
+                                    <Maximize2 className="w-3.5 h-3.5 mr-0.5" />
+                                    <span>Full</span>
+                                  </div>
+                                </button>
+                                <div className="space-y-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setLightboxPhotoUrl(val)}
+                                    className="text-xs text-indigo-600 hover:text-indigo-800 font-bold flex items-center gap-1 hover:underline cursor-pointer"
+                                  >
+                                    <Maximize2 className="w-3.5 h-3.5" />
+                                    <span>View Full Screen</span>
+                                  </button>
+                                  <p className="text-[11px] text-slate-400">Click photo to zoom, inspect, or download</p>
+                                </div>
                               </div>
+                            </div>
+                          );
+                        }
+
+                        // 2. Web Link / URL Field (Displays as clean clickable link in details, NOT as profile photo)
+                        if (
+                          isAnswered &&
+                          typeof val === 'string' &&
+                          (field.field_type === 'website_url' || /^https?:\/\//i.test(val.trim()))
+                        ) {
+                          const urlHref = val.trim().startsWith('http') ? val.trim() : `https://${val.trim()}`;
+                          return (
+                            <div
+                              key={field.id || field.field_key}
+                              className="p-3.5 bg-slate-50/80 border border-slate-200 rounded-xl space-y-1"
+                            >
+                              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wide block">
+                                {field.label}
+                              </span>
+                              <a
+                                href={urlHref}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold hover:underline flex items-center gap-1.5 break-all group"
+                              >
+                                <span>{val}</span>
+                                <ExternalLink className="w-3.5 h-3.5 shrink-0 text-indigo-400 group-hover:text-indigo-600" />
+                              </a>
                             </div>
                           );
                         }
@@ -1922,6 +2012,67 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
           </Modal>
         );
       })()}
+
+      {/* Full Screen Photo Lightbox Modal */}
+      {lightboxPhotoUrl && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setLightboxPhotoUrl(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="relative max-w-4xl w-full max-h-[92vh] bg-slate-900 rounded-3xl overflow-hidden p-3 sm:p-5 text-center flex flex-col items-center justify-center shadow-2xl border border-white/10 animate-scale-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Top Bar */}
+            <div className="w-full flex items-center justify-between pb-3 px-2 border-b border-white/10 text-white">
+              <div className="flex items-center gap-2">
+                <Camera className="w-4 h-4 text-indigo-400" />
+                <span className="text-xs font-bold text-slate-200">
+                  {selectedSubmission?.applicant_name ? `${selectedSubmission.applicant_name}'s Photo` : 'Full Screen Photo View'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxPhotoUrl(null)}
+                className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white transition-colors cursor-pointer"
+                title="Close (Esc)"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Photo View Area */}
+            <div className="relative w-full flex-1 flex items-center justify-center my-3 overflow-hidden min-h-[300px]">
+              <img
+                src={lightboxPhotoUrl}
+                alt="Full screen view"
+                className="max-h-[75vh] max-w-full w-auto object-contain rounded-2xl shadow-lg select-none"
+              />
+            </div>
+
+            {/* Bottom Actions Bar */}
+            <div className="w-full flex items-center justify-between pt-2 px-2 border-t border-white/10 text-xs">
+              <a
+                href={lightboxPhotoUrl}
+                download="attendee-photo.jpg"
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 rounded-xl text-white font-bold flex items-center gap-1.5 transition-colors shadow-xs"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download Photo</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setLightboxPhotoUrl(null)}
+                className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-xl text-slate-300 hover:text-white font-semibold transition-colors cursor-pointer"
+              >
+                Close Full View
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

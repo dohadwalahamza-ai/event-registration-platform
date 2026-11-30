@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Info,
   Loader2,
+  Maximize2,
 } from 'lucide-react';
 import { StorageService } from '../../services/storage';
 import {
@@ -53,6 +54,7 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
   );
   const [photoOptimizedInfo, setPhotoOptimizedInfo] = useState<{ sizeKB: number; savedPct: number } | null>(null);
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
+  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, isPhoto = false) => {
@@ -637,12 +639,22 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
               </div>
             ) : photoPreview ? (
               <div className="flex flex-col items-start space-y-2">
-                <div className="relative inline-block border-2 border-indigo-200 rounded-2xl p-1 bg-white shadow-xs">
-                  <img
-                    src={photoPreview}
-                    alt="Uploaded preview"
-                    className="w-32 h-32 object-cover rounded-xl"
-                  />
+                <div className="relative inline-block border-2 border-indigo-200 rounded-2xl p-1 bg-white shadow-xs group/preview">
+                  <div
+                    onClick={() => setIsLightboxOpen(true)}
+                    className="relative cursor-pointer overflow-hidden rounded-xl"
+                    title="Click to view full screen"
+                  >
+                    <img
+                      src={photoPreview}
+                      alt="Uploaded preview"
+                      className="w-32 h-32 object-cover rounded-xl group-hover/preview:scale-105 transition-transform"
+                    />
+                    <div className="absolute inset-0 bg-slate-900/50 rounded-xl opacity-0 group-hover/preview:opacity-100 flex items-center justify-center text-white text-[11px] font-bold transition-opacity">
+                      <Maximize2 className="w-4 h-4 mr-1" />
+                      <span>Full View</span>
+                    </div>
+                  </div>
                   {!disabled && (
                     <button
                       type="button"
@@ -652,7 +664,7 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
                         setUploadError(null);
                         onChange?.(null);
                       }}
-                      className="absolute -top-2 -right-2 p-1 bg-rose-600 text-white rounded-full shadow-md hover:bg-rose-700"
+                      className="absolute -top-2 -right-2 p-1 bg-rose-600 text-white rounded-full shadow-md hover:bg-rose-700 z-10 cursor-pointer"
                       title="Remove image"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -665,6 +677,14 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
                     <span>Optimized for ID: ~{photoOptimizedInfo.sizeKB} KB ({photoOptimizedInfo.savedPct}% smaller)</span>
                   </div>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setIsLightboxOpen(true)}
+                  className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1 cursor-pointer hover:underline"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span>Click photo to view full screen</span>
+                </button>
               </div>
             ) : (
               <div className="flex flex-col items-center">
@@ -786,6 +806,49 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           <span>{error}</span>
         </p>
+      )}
+
+      {/* Full Screen Photo Lightbox for Form Uploader */}
+      {isLightboxOpen && photoPreview && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setIsLightboxOpen(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="relative max-w-3xl w-full bg-slate-900 rounded-3xl overflow-hidden p-4 text-center border border-white/10 shadow-2xl flex flex-col items-center animate-scale-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-full flex items-center justify-between pb-3 px-2 border-b border-white/10 text-white text-xs">
+              <span className="font-bold text-slate-200">Uploaded Photo Preview</span>
+              <button
+                type="button"
+                onClick={() => setIsLightboxOpen(false)}
+                className="p-1 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white transition-colors cursor-pointer"
+                title="Close"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="my-4 max-h-[75vh] w-full flex items-center justify-center overflow-hidden">
+              <img
+                src={photoPreview}
+                alt="Full screen photo preview"
+                className="max-h-[70vh] max-w-full w-auto object-contain rounded-2xl shadow-lg select-none"
+              />
+            </div>
+            <div className="w-full flex justify-end pt-2 border-t border-white/10">
+              <button
+                type="button"
+                onClick={() => setIsLightboxOpen(false)}
+                className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+              >
+                Close Preview
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

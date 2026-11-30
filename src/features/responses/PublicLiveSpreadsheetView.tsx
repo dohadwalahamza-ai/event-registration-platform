@@ -65,6 +65,15 @@ export const PublicLiveSpreadsheetView: React.FC<PublicLiveSpreadsheetViewProps>
   const publicSheetUrl = `${baseUrl}/sheet/${cleanSlug}`;
   const cloudCsvUrl = `${baseUrl}/api/csv?slug=${cleanSlug}`;
 
+  const isImageDataOrUrl = (val: unknown): boolean => {
+    if (typeof val !== 'string') return false;
+    const trimmed = val.trim();
+    if (trimmed.startsWith('data:image/')) return true;
+    if (/^https?:\/\/.*\.(jpe?g|png|webp|gif|svg|avif|bmp)(\?.*)?$/i.test(trimmed)) return true;
+    if (trimmed.includes('event-uploads/') || trimmed.includes('/storage/v1/object/public/event-assets/')) return true;
+    return false;
+  };
+
   // Fetch submissions specifically for this form (bandwidth optimized)
   const loadSubmissions = async () => {
     try {
@@ -694,8 +703,8 @@ export const PublicLiveSpreadsheetView: React.FC<PublicLiveSpreadsheetViewProps>
                         {dataFields.map((field) => {
                           const val = data[field.field_key];
 
-                          // Photo / File upload rendering with instant thumbnail
-                          if (field.field_type === 'photo_upload' || field.field_type === 'file_upload') {
+                          // Photo rendering with instant thumbnail (genuine images only)
+                          if (field.field_type === 'photo_upload' || (field.field_type === 'file_upload' && isImageDataOrUrl(val))) {
                             let photoSrc = typeof val === 'string' ? val : val?.url;
                             if (photoSrc && !photoSrc.startsWith('file://')) {
                               return (
@@ -706,13 +715,33 @@ export const PublicLiveSpreadsheetView: React.FC<PublicLiveSpreadsheetViewProps>
                                       e.stopPropagation();
                                       setPreviewPhotoUrl(photoSrc);
                                     }}
-                                    className="relative w-8 h-8 rounded-lg overflow-hidden border border-slate-200 hover:opacity-80 transition-opacity"
+                                    className="relative w-8 h-8 rounded-lg overflow-hidden border border-slate-200 hover:opacity-80 transition-opacity cursor-pointer"
+                                    title="Click to view full screen"
                                   >
                                     <img src={photoSrc} alt="Upload" className="w-full h-full object-cover" />
                                   </button>
                                 </td>
                               );
                             }
+                          }
+
+                          // Web link / URL field
+                          if (typeof val === 'string' && (field.field_type === 'website_url' || /^https?:\/\//i.test(val.trim()))) {
+                            const urlHref = val.trim().startsWith('http') ? val.trim() : `https://${val.trim()}`;
+                            return (
+                              <td key={field.id} className="py-2.5 px-3 text-indigo-600 border-r border-slate-100 truncate max-w-[220px]">
+                                <a
+                                  href={urlHref}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="hover:underline flex items-center gap-1 font-medium"
+                                  title={val}
+                                >
+                                  <span className="truncate">{val}</span>
+                                </a>
+                              </td>
+                            );
                           }
 
                           return (
@@ -848,15 +877,40 @@ export const PublicLiveSpreadsheetView: React.FC<PublicLiveSpreadsheetViewProps>
                       <span className="text-[11px] font-semibold text-slate-500 block truncate">
                         {field.label}
                       </span>
-                      <div className="font-medium text-slate-900 mt-0.5">
-                        {val !== undefined && val !== null && val !== '' ? (
+                      <div className="font-medium text-slate-900 mt-1">
+                        {typeof val === 'string' && (field.field_type === 'photo_upload' || isImageDataOrUrl(val)) ? (
+                          <div className="flex items-center gap-2">
+                            <img
+                              src={val}
+                              alt="Upload"
+                              className="w-12 h-12 object-cover rounded-lg border border-slate-200 cursor-pointer hover:opacity-80"
+                              onClick={() => setPreviewPhotoUrl(val)}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setPreviewPhotoUrl(val)}
+                              className="text-xs text-indigo-600 hover:underline font-semibold cursor-pointer"
+                            >
+                              View Full Screen
+                            </button>
+                          </div>
+                        ) : typeof val === 'string' && (field.field_type === 'website_url' || /^https?:\/\//i.test(val.trim())) ? (
+                          <a
+                            href={val.trim().startsWith('http') ? val.trim() : `https://${val.trim()}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-xs text-indigo-600 hover:underline break-all font-medium"
+                          >
+                            {val}
+                          </a>
+                        ) : val !== undefined && val !== null && val !== '' ? (
                           Array.isArray(val) ? (
                             val.join(', ')
                           ) : (
                             String(val)
                           )
                         ) : (
-                          <span className="text-slate-300 italic">Not answered</span>
+                          <span className="text-slate-300 italic text-xs">Not answered</span>
                         )}
                       </div>
                     </div>
