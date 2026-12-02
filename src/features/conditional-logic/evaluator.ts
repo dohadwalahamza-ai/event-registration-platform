@@ -1,5 +1,18 @@
 import { FormField, ConditionalRule, ConditionalRuleGroup, FormSection, FormThemeConfig } from '../../types';
 
+function matchesRuleValue(answerItem: any, targetVal: any): boolean {
+  if (answerItem === undefined || answerItem === null) {
+    return targetVal === '' || targetVal === null || targetVal === undefined;
+  }
+  const ansStr = String(answerItem).trim().toLowerCase();
+  const tgtStr = String(targetVal ?? '').trim().toLowerCase();
+  if (ansStr === tgtStr) return true;
+  if (tgtStr === 'other' && (ansStr.startsWith('other:') || ansStr.startsWith('other :'))) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Checks a single conditional rule against current form answers
  */
@@ -13,34 +26,30 @@ export function checkSingleRule(
   switch (rule.operator) {
     case 'equals': {
       if (typeof answer === 'boolean') {
-        return Boolean(targetVal) === answer;
+        const tgtBool = typeof targetVal === 'string' ? targetVal.trim().toLowerCase() === 'true' : Boolean(targetVal);
+        return tgtBool === answer;
       }
-      if (answer === undefined || answer === null) {
-        return targetVal === '' || targetVal === null || targetVal === undefined;
+      if (Array.isArray(answer)) {
+        if (answer.length === 0) {
+          return targetVal === '' || targetVal === null || targetVal === undefined;
+        }
+        return answer.some((item) => matchesRuleValue(item, targetVal));
       }
-      const ansStr = String(answer).trim().toLowerCase();
-      const tgtStr = String(targetVal).trim().toLowerCase();
-      if (ansStr === tgtStr) return true;
-      if (tgtStr === 'other' && (ansStr.startsWith('other:') || ansStr.startsWith('other :'))) {
-        return true;
-      }
-      return false;
+      return matchesRuleValue(answer, targetVal);
     }
 
     case 'not_equals': {
       if (typeof answer === 'boolean') {
-        return Boolean(targetVal) !== answer;
+        const tgtBool = typeof targetVal === 'string' ? targetVal.trim().toLowerCase() === 'true' : Boolean(targetVal);
+        return tgtBool !== answer;
       }
-      if (answer === undefined || answer === null) {
-        return targetVal !== '' && targetVal !== null && targetVal !== undefined;
+      if (Array.isArray(answer)) {
+        if (answer.length === 0) {
+          return targetVal !== '' && targetVal !== null && targetVal !== undefined;
+        }
+        return !answer.some((item) => matchesRuleValue(item, targetVal));
       }
-      const ansStr = String(answer).trim().toLowerCase();
-      const tgtStr = String(targetVal).trim().toLowerCase();
-      if (ansStr === tgtStr) return false;
-      if (tgtStr === 'other' && (ansStr.startsWith('other:') || ansStr.startsWith('other :'))) {
-        return false;
-      }
-      return true;
+      return !matchesRuleValue(answer, targetVal);
     }
 
     case 'contains': {

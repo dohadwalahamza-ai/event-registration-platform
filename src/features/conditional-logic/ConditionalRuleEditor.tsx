@@ -2,6 +2,7 @@ import React from 'react';
 import { FormField, ConditionalRule, ConditionalRuleGroup, ConditionalOperator } from '../../types';
 import { Plus, Trash2, GitFork, AlertCircle, Sparkles, ArrowRight } from 'lucide-react';
 import { Button } from '../../generic-ui/components/Button';
+import { hasCircularDependency } from './evaluator';
 
 interface ConditionalRuleEditorProps {
   currentField: FormField;
@@ -15,13 +16,20 @@ export const ConditionalRuleEditor: React.FC<ConditionalRuleEditorProps> = ({
   onChange,
 }) => {
   const isSectionHeading = currentField.field_type === 'section_heading';
+  const fieldsMap = new Map(allFields.map((f) => [f.field_key, f]));
 
-  // Only fields that appear BEFORE this field (or are distinct) can be used as sources to prevent circular dependency
+  // Only allow distinct non-layout fields that would NOT introduce a circular dependency loop
+  const wouldCreateCycle = (sourceKey: string) =>
+    !isSectionHeading && hasCircularDependency(sourceKey, fieldsMap, new Set([currentField.field_key]));
+
   const availableSourceFields = allFields.filter(
     (f) =>
       f.field_key !== currentField.field_key &&
-      !['section_heading', 'info_text'].includes(f.field_type)
+      !['section_heading', 'info_text'].includes(f.field_type) &&
+      !wouldCreateCycle(f.field_key)
   );
+
+  const hasExistingCycle = !isSectionHeading && hasCircularDependency(currentField.field_key, fieldsMap);
 
   const availableSections = [
     ...allFields
@@ -122,7 +130,9 @@ export const ConditionalRuleEditor: React.FC<ConditionalRuleEditorProps> = ({
     onChange(undefined);
   };
 
-  if (availableSourceFields.length === 0) {
+  const hasRules = ruleGroup.rules.length > 0;
+
+  if (availableSourceFields.length === 0 && !hasRules) {
     return (
       <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500 flex items-start gap-2.5">
         <AlertCircle className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
@@ -132,8 +142,6 @@ export const ConditionalRuleEditor: React.FC<ConditionalRuleEditorProps> = ({
       </div>
     );
   }
-
-  const hasRules = ruleGroup.rules.length > 0;
 
   return (
     <div className="space-y-4">
@@ -154,6 +162,18 @@ export const ConditionalRuleEditor: React.FC<ConditionalRuleEditorProps> = ({
           </button>
         )}
       </div>
+
+      {hasExistingCycle && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-bold block">Circular Condition Detected</span>
+            <span>
+              This field depends on a question that also depends back on it. Click <strong>Clear Logic</strong> on one of them so both questions appear properly.
+            </span>
+          </div>
+        </div>
+      )}
 
       {!hasRules ? (
         <div className="text-center py-6 px-4 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
@@ -257,7 +277,10 @@ export const ConditionalRuleEditor: React.FC<ConditionalRuleEditorProps> = ({
           {/* List of rules */}
           <div className="space-y-2.5">
             {ruleGroup.rules.map((rule, idx) => {
-              const sourceField = availableSourceFields.find((f) => f.field_key === rule.sourceFieldKey);
+              const sourceField =
+                availableSourceFields.find((f) => f.field_key === rule.sourceFieldKey) ||
+                fieldsMap.get(rule.sourceFieldKey);
+              const isCyclicSource = !availableSourceFields.some((f) => f.field_key === rule.sourceFieldKey);
               return (
                 <div
                   key={rule.id}
@@ -285,6 +308,11 @@ export const ConditionalRuleEditor: React.FC<ConditionalRuleEditorProps> = ({
                         onChange={(e) => handleUpdateRule(rule.id, { sourceFieldKey: e.target.value })}
                         className="w-full bg-slate-50 border border-slate-200 rounded-lg p-1.5 text-xs text-slate-800 font-medium focus:bg-white"
                       >
+                        {isCyclicSource && sourceField && (
+                          <option value={sourceField.field_key}>
+                            ⚠ {sourceField.label || sourceField.field_key} (Circular loop — change)
+                          </option>
+                        )}
                         {availableSourceFields.map((f) => (
                           <option key={f.id} value={f.field_key}>
                             {f.label || `Field: ${f.field_key}`} ({f.field_type})
