@@ -1630,6 +1630,45 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                 })
               : null;
 
+          const handleSaveQrToGallery = async () => {
+            if (!qrDisplaySrc) return;
+            const filename = `${(form.slug || form.title || 'event').replace(/[^a-zA-Z0-9-_]/g, '_')}-payment-qr.png`;
+            try {
+              const res = await fetch(qrDisplaySrc);
+              const blob = await res.blob();
+              const file = new File([blob], filename, { type: blob.type || 'image/png' });
+              if (
+                typeof navigator !== 'undefined' &&
+                typeof navigator.share === 'function' &&
+                typeof navigator.canShare === 'function' &&
+                navigator.canShare({ files: [file] })
+              ) {
+                await navigator.share({
+                  files: [file],
+                  title: `${form.title} Payment QR`,
+                  text: `Scan in Google Pay / UPI app to pay ${formatCurrencyAmount(paymentConfig.amount, paymentConfig.currency || 'INR')}`,
+                });
+                return;
+              }
+              const blobUrl = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              link.href = blobUrl;
+              link.download = filename;
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              window.setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+            } catch (err) {
+              if ((err as { name?: string })?.name === 'AbortError') return;
+              const link = document.createElement('a');
+              link.href = qrDisplaySrc;
+              link.download = filename;
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+            }
+          };
+
           const handleGPayLinkClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
             if (!gpayLaunch) return;
             setPaymentLaunchHint(null);
@@ -1711,14 +1750,14 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                           <QrCode className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                           <span>Scan with GPay / PhonePe / Paytm</span>
                         </span>
-                        <a
-                          href={qrDisplaySrc}
-                          download={`${(form.slug || form.title || 'event').replace(/[^a-zA-Z0-9-_]/g, '_')}-payment-qr.png`}
-                          className="mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition-colors"
+                        <button
+                          type="button"
+                          onClick={handleSaveQrToGallery}
+                          className="mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
                         >
                           <Download className="w-3.5 h-3.5 text-emerald-400" />
                           <span>Save QR to Gallery</span>
-                        </a>
+                        </button>
                       </div>
                     )}
 
@@ -1760,15 +1799,20 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                         </span>
                         <ol className="text-[11px] text-slate-600 space-y-1 list-decimal list-inside leading-relaxed">
                           <li>
-                            Tap <strong className="text-slate-900">Save QR to Gallery</strong> (or copy the UPI ID above).
+                            Tap <strong className="text-slate-900">Save QR to Gallery</strong> (choose <strong className="text-slate-900">Save Image</strong> on iPhone) or tap <strong className="text-slate-900">Copy UPI ID</strong> above.
                           </li>
                           <li>
-                            Open <strong className="text-slate-900">Google Pay / PhonePe / Paytm</strong> and tap <strong className="text-slate-900">Scan any QR</strong> → select the saved QR from <strong className="text-slate-900">Gallery</strong>.
+                            Open <strong className="text-slate-900">Google Pay / PhonePe / Paytm</strong> and tap <strong className="text-slate-900">Scan any QR</strong> → pick from <strong className="text-slate-900">Gallery</strong> (or use <strong className="text-slate-900">Pay UPI ID</strong>).
                           </li>
                           <li>
-                            Complete payment of <strong className="text-emerald-700">{formatCurrencyAmount(paymentConfig.amount, paymentConfig.currency || 'INR')}</strong> and enter the 12-digit UPI Ref / UTR below.
+                            Pay <strong className="text-emerald-700">{formatCurrencyAmount(paymentConfig.amount, paymentConfig.currency || 'INR')}</strong> and enter the 12-digit UPI Ref / UTR below.
                           </li>
                         </ol>
+                        {Number(paymentConfig.amount) > 2000 && (
+                          <p className="text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1">
+                            Note: Banks cap Gallery QR uploads at ₹2,000. For {formatCurrencyAmount(paymentConfig.amount, paymentConfig.currency || 'INR')}, tap Copy UPI ID and paste it inside Google Pay → Pay UPI ID (or scan QR from another phone).
+                          </p>
+                        )}
                       </div>
 
                       {paymentConfig.enableAppDeepLink && gpayLaunch && (
