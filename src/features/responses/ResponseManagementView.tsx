@@ -1172,7 +1172,6 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
                       </div>
                     </th>
 
-                    <th className="py-3.5 px-4">Key Details</th>
                     <th className="py-3.5 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -1260,7 +1259,7 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
 
                         {/* Status Column with quick toggle */}
                         <td className="py-3.5 px-4" onClick={(e) => e.stopPropagation()}>
-                          <div className="inline-flex items-center gap-1">
+                          <div className="flex flex-col items-start gap-1">
                             <Badge
                               variant={
                                 sub.status === 'confirmed'
@@ -1274,6 +1273,24 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
                             >
                               {sub.status.toUpperCase()}
                             </Badge>
+                            {(data._payment_txn_id || data._payment_status) && (
+                              <span
+                                className={`inline-flex items-center px-1.5 py-0.5 rounded font-bold text-[10px] ${
+                                  data._payment_status === 'verified'
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    : data._payment_status === 'rejected'
+                                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                    : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                }`}
+                              >
+                                {data._payment_amount ? `${data._payment_currency || 'INR'} ${data._payment_amount} • ` : ''}
+                                {data._payment_status === 'verified'
+                                  ? 'Paid ✓'
+                                  : data._payment_status === 'rejected'
+                                  ? 'Payment Rejected'
+                                  : 'Verify Payment'}
+                              </span>
+                            )}
                           </div>
                         </td>
 
@@ -1339,46 +1356,6 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
                               <Edit className="w-3 h-3 text-slate-400 opacity-0 group-hover/note:opacity-100 transition-opacity shrink-0" />
                             </div>
                           )}
-                        </td>
-
-                        {/* Key Details Snippet */}
-                        <td className="py-3.5 px-4 max-w-xs">
-                          <div className="truncate text-slate-600 font-mono text-[11px]">
-                            {data.jersey_number !== undefined && (
-                              <span className="mr-2 text-indigo-600 font-bold">
-                                #{data.jersey_number} (Size: {data.jersey_size || 'Std'})
-                              </span>
-                            )}
-                            {data._payment_txn_id && (
-                              <span
-                                className={`mr-2 inline-flex items-center px-1.5 py-0.5 rounded font-bold text-[10px] ${
-                                  data._payment_status === 'verified'
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : data._payment_status === 'rejected'
-                                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                    : 'bg-amber-50 text-amber-800 border border-amber-200'
-                                }`}
-                              >
-                                {data._payment_amount ? `${data._payment_currency || 'INR'} ${data._payment_amount} • ` : ''}
-                                {data._payment_status === 'verified'
-                                  ? 'Paid ✓'
-                                  : data._payment_status === 'rejected'
-                                  ? 'Rejected'
-                                  : 'Verify Txn'}
-                              </span>
-                            )}
-                            {Object.entries(data)
-                              .filter(
-                                ([k, v]) =>
-                                  !k.startsWith('_') &&
-                                  !['full_name', 'name', 'email', 'passport_photo', 'photo', 'whatsapp_number', 'phone_number'].includes(k) &&
-                                  typeof v !== 'object' &&
-                                  !(typeof v === 'string' && v.startsWith('data:image/'))
-                              )
-                              .slice(0, 2)
-                              .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`)
-                              .join(' • ') || 'Registration verified'}
-                          </div>
                         </td>
 
                         {/* Actions */}
@@ -1937,7 +1914,7 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
                                 variant="primary"
                                 onClick={() => handlePaymentStatusUpdate('verified')}
                                 leftIcon={<Check className="w-3.5 h-3.5" />}
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
                               >
                                 Verify Payment
                               </Button>
@@ -1947,7 +1924,7 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
                                 size="sm"
                                 variant="outline"
                                 onClick={() => handlePaymentStatusUpdate('rejected')}
-                                className="text-rose-600 border-rose-200 hover:bg-rose-50"
+                                className="text-rose-600 border-rose-200 hover:bg-rose-50 cursor-pointer"
                               >
                                 Reject
                               </Button>
