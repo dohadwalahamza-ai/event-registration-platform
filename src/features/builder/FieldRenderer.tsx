@@ -431,7 +431,9 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
                   const rem = getRemainingSpots(opt);
                   const capText =
                     disabled && opt.capacity
-                      ? ` (Max ${opt.capacity})`
+                      ? rem !== null && optionCounts
+                        ? ` (${rem}/${opt.capacity} left)`
+                        : ` (Max ${opt.capacity})`
                       : rem !== null
                       ? ` (${rem} ${rem === 1 ? 'spot' : 'spots'} left)`
                       : '';
@@ -444,17 +446,22 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
               </select>
               {disabled && visibleOptions.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {visibleOptions.map((opt) => (
-                    <span
-                      key={opt.id}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-700"
-                    >
-                      <span>{opt.label}</span>
-                      {opt.capacity ? (
-                        <span className="text-indigo-700 font-bold">· Max {opt.capacity}</span>
-                      ) : null}
-                    </span>
-                  ))}
+                  {visibleOptions.map((opt) => {
+                    const rem = getRemainingSpots(opt);
+                    return (
+                      <span
+                        key={opt.id}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-700"
+                      >
+                        <span>{opt.label}</span>
+                        {opt.capacity ? (
+                          <span className={rem === 0 ? 'text-rose-600 font-bold' : 'text-indigo-700 font-bold'}>
+                            · {rem !== null && optionCounts ? `${rem}/${opt.capacity} left` : `Max ${opt.capacity}`}
+                          </span>
+                        ) : null}
+                      </span>
+                    );
+                  })}
                 </div>
               )}
             </div>

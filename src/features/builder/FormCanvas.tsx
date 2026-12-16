@@ -33,6 +33,7 @@ interface FormCanvasProps {
   onOpenBranding: () => void;
   onOpenFieldLibrary: () => void;
   onRemoveDeadline?: () => void;
+  slotCounts?: Record<string, Record<string, number>>;
 }
 
 export const FormCanvas: React.FC<FormCanvasProps> = ({
@@ -45,6 +46,7 @@ export const FormCanvas: React.FC<FormCanvasProps> = ({
   onOpenBranding,
   onOpenFieldLibrary,
   onRemoveDeadline,
+  slotCounts,
 }) => {
   const fields = form.fields || [];
   const theme = parseThemeConfig(form.theme_config);
@@ -53,6 +55,7 @@ export const FormCanvas: React.FC<FormCanvasProps> = ({
   const backgroundStyle = theme.backgroundStyle || 'banner_glass';
   const accentColor = theme.accentColor || '#4f46e5';
   const customBackgroundColor = theme.customBackgroundColor || '#0f172a';
+  const customBackgroundImage = theme.customBackgroundImage || '';
 
   const bannerImageUrl =
     form.cover_image_url && form.cover_image_url.trim() !== ''
@@ -76,6 +79,16 @@ export const FormCanvas: React.FC<FormCanvasProps> = ({
 
   const getCanvasBackground = () => {
     switch (backgroundStyle) {
+      case 'custom_image':
+        return {
+          backgroundColor: '#0b0f19',
+          backgroundImage: customBackgroundImage
+            ? `linear-gradient(rgba(11, 15, 25, 0.56), rgba(11, 15, 25, 0.76)), url(${customBackgroundImage})`
+            : `linear-gradient(rgba(11, 15, 25, 0.8), rgba(11, 15, 25, 0.8)), url(${bannerImageUrl})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          backgroundAttachment: 'fixed',
+        };
       case 'banner_glass':
         return {
           backgroundColor: '#0b0f19',
@@ -448,7 +461,7 @@ export const FormCanvas: React.FC<FormCanvasProps> = ({
 
                           {/* Render Question Field */}
                           <div className="pointer-events-none select-none opacity-90">
-                            <FieldRenderer field={field} disabled accentColor={accentColor} />
+                            <FieldRenderer field={field} disabled accentColor={accentColor} optionCounts={slotCounts?.[field.field_key]} />
                           </div>
                         </div>
                       );
@@ -594,7 +607,7 @@ export const FormCanvas: React.FC<FormCanvasProps> = ({
 
                   {/* Render Question Field */}
                   <div className="pointer-events-none select-none opacity-90">
-                    <FieldRenderer field={field} disabled accentColor={accentColor} />
+                    <FieldRenderer field={field} disabled accentColor={accentColor} optionCounts={slotCounts?.[field.field_key]} />
                   </div>
                 </div>
               );

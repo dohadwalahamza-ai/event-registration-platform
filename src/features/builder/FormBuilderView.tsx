@@ -27,6 +27,7 @@ import {
   IndianRupee,
 } from 'lucide-react';
 import { getFormSections } from '../conditional-logic/evaluator';
+import { StorageService } from '../../services/storage';
 import { Button } from '../../generic-ui/components/Button';
 import { Badge } from '../../generic-ui/components/Badge';
 import { Modal } from '../../generic-ui/components/Modal';
@@ -63,7 +64,34 @@ export const FormBuilderView: React.FC<FormBuilderViewProps> = ({
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [saveErrorMsg, setSaveErrorMsg] = useState<string | null>(null);
+  const [slotCounts, setSlotCounts] = useState<Record<string, Record<string, number>>>({});
   const { success, error } = useToast();
+
+  // Fetch live slot availability for builder preview & inspector
+  React.useEffect(() => {
+    const hasCappedFields = (form.fields || []).some((f) =>
+      (f.options || []).some((o) => typeof o.capacity === 'number' && o.capacity > 0)
+    );
+    if (!hasCappedFields) {
+      setSlotCounts({});
+      return;
+    }
+    const loadCounts = () => {
+      StorageService.getSlotAvailability(form.id)
+        .then((counts) => setSlotCounts(counts))
+        .catch(() => {});
+    };
+    loadCounts();
+    const onFocus = () => loadCounts();
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('submission_created', onFocus);
+    window.addEventListener('submission_deleted', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('submission_created', onFocus);
+      window.removeEventListener('submission_deleted', onFocus);
+    };
+  }, [form.id, form.fields]);
 
   const fields = form.fields || [];
   const selectedField = fields.find((f) => f.id === selectedFieldId) || null;
@@ -624,6 +652,7 @@ export const FormBuilderView: React.FC<FormBuilderViewProps> = ({
               onDeleteField={handleDeleteField}
               onOpenBranding={() => setIsBrandingOpen(true)}
               onOpenFieldLibrary={() => {}}
+              slotCounts={slotCounts}
               onRemoveDeadline={() => {
                 setForm((prev) => ({ ...prev, registration_deadline: '' }));
                 setHasUnsavedChanges(true);
@@ -638,6 +667,7 @@ export const FormBuilderView: React.FC<FormBuilderViewProps> = ({
                 allFields={fields}
                 onUpdate={handleUpdateField}
                 onClose={() => setSelectedFieldId(null)}
+                optionCounts={slotCounts[selectedField.field_key]}
               />
             )}
           </>

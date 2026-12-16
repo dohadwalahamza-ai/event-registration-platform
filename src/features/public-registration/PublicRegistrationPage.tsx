@@ -178,9 +178,13 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
       if (document.visibilityState === 'visible') refreshCounts();
     };
     window.addEventListener('focus', refreshCounts);
+    window.addEventListener('submission_created', refreshCounts);
+    window.addEventListener('submission_deleted', refreshCounts);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('focus', refreshCounts);
+      window.removeEventListener('submission_created', refreshCounts);
+      window.removeEventListener('submission_deleted', refreshCounts);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [form.id, form.fields]);

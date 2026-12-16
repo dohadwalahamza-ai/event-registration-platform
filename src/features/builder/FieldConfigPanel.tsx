@@ -18,6 +18,7 @@ interface FieldConfigPanelProps {
   allFields: FormField[];
   onUpdate: (updatedField: FormField) => void;
   onClose: () => void;
+  optionCounts?: Record<string, number>;
 }
 
 export const FieldConfigPanel: React.FC<FieldConfigPanelProps> = ({
@@ -25,6 +26,7 @@ export const FieldConfigPanel: React.FC<FieldConfigPanelProps> = ({
   allFields,
   onUpdate,
   onClose,
+  optionCounts,
 }) => {
   const [activeTab, setActiveTab] = useState<'general' | 'options' | 'validation' | 'logic'>('general');
   const [showTypeWarning, setShowTypeWarning] = useState(false);
@@ -609,18 +611,32 @@ export const FieldConfigPanel: React.FC<FieldConfigPanelProps> = ({
 
                         {/* Max Capacity Limit per option/slot */}
                         {!isOther && (
-                          <div className="flex items-center justify-between gap-2 pl-6">
-                            <span className="text-[10px] font-semibold text-slate-500">
-                              Max Capacity (auto-hide when full):
-                            </span>
-                            <input
-                              type="number"
-                              min="1"
-                              value={opt.capacity ?? ''}
-                              onChange={(e) => handleUpdateOptionCapacity(opt.id, e.target.value)}
-                              placeholder="Unlimited"
-                              className="w-24 px-2 py-1 bg-white border border-slate-200 rounded-md text-xs font-semibold text-slate-800 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                            />
+                          <div className="space-y-1 pl-6">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-semibold text-slate-500">
+                                Max Capacity (auto-hide when full):
+                              </span>
+                              <input
+                                type="number"
+                                min="1"
+                                value={opt.capacity ?? ''}
+                                onChange={(e) => handleUpdateOptionCapacity(opt.id, e.target.value)}
+                                placeholder="Unlimited"
+                                className="w-24 px-2 py-1 bg-white border border-slate-200 rounded-md text-xs font-semibold text-slate-800 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                              />
+                            </div>
+                            {typeof opt.capacity === 'number' && opt.capacity > 0 && (() => {
+                              const booked = optionCounts?.[String(opt.value ?? opt.label ?? '')] ?? 0;
+                              const left = Math.max(0, opt.capacity - booked);
+                              return (
+                                <div className="flex items-center justify-between text-[10px] font-semibold">
+                                  <span className="text-slate-500">Live status:</span>
+                                  <span className={left === 0 ? 'text-rose-600 font-bold' : 'text-emerald-700'}>
+                                    {booked} booked · {left} remaining {left === 0 ? '(Hidden from form)' : ''}
+                                  </span>
+                                </div>
+                              );
+                            })()}
                           </div>
                         )}
 
