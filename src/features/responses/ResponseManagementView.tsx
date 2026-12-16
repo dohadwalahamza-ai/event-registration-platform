@@ -1906,7 +1906,7 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
                                 <span className="text-[10px] font-bold uppercase text-slate-400 block">
                                   Transaction / UTR Reference ID
                                 </span>
-                                <span className="font-mono font-bold text-slate-900 select-all">
+                                <span className="font-mono font-bold text-slate-900 select-all break-all">
                                   {pData._payment_txn_id}
                                 </span>
                               </div>

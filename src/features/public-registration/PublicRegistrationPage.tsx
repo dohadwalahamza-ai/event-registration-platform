@@ -35,6 +35,7 @@ import {
   UploadCloud,
   Copy,
   Check,
+  Download,
   X,
 } from 'lucide-react';
 import { Button } from '../../generic-ui/components/Button';
@@ -45,6 +46,7 @@ import {
   buildUpiPayUri,
   formatCurrencyAmount,
   generateUpiQrDataUrl,
+  getGPayLaunchUrls,
   isValidUpiId,
   sanitizeSafeHttpUrl,
 } from '../../utils/paymentHelpers';
@@ -77,6 +79,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
   const [isProcessingReceipt, setIsProcessingReceipt] = useState(false);
   const [autoQrUrl, setAutoQrUrl] = useState<string | null>(null);
   const [copiedUpi, setCopiedUpi] = useState(false);
+  const [paymentLaunchHint, setPaymentLaunchHint] = useState<string | null>(null);
 
   // Reset all state when form ID or slug changes so no previous form state leaks
   useEffect(() => {
@@ -1160,7 +1163,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
   // ACTIVE REGISTRATION FORM
   return (
     <div
-      className={`min-h-screen py-6 sm:py-12 px-4 sm:px-6 font-sans relative overflow-x-hidden transition-colors duration-500 ${atmosphere.wrapperClass}`}
+      className={`min-h-screen py-5 sm:py-12 px-3 sm:px-6 font-sans relative overflow-x-hidden transition-colors duration-500 ${atmosphere.wrapperClass}`}
       style={atmosphere.wrapperStyle}
     >
       {/* Banner Glass Ambient Background */}
@@ -1243,7 +1246,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
             </div>
 
             {/* Title overlay on banner */}
-            <div className="absolute bottom-4 left-6 right-6 text-white">
+            <div className="absolute bottom-4 left-4 right-4 sm:left-6 sm:right-6 text-white">
               <span className="text-[11px] font-bold uppercase tracking-wider text-white/80 bg-black/40 px-2.5 py-0.5 rounded-md backdrop-blur-sm border border-white/20">
                 Official Event Form
               </span>
@@ -1255,7 +1258,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
 
           {/* Form Description */}
           {form.description && (
-            <div className={`p-6 border-b text-sm leading-relaxed ${atmosphere.descClass} ${atmosphere.borderClass}`}>
+            <div className={`p-4 sm:p-6 border-b text-sm leading-relaxed ${atmosphere.descClass} ${atmosphere.borderClass}`}>
               <RichTextRenderer content={form.description} />
             </div>
           )}
@@ -1616,30 +1619,59 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
           const safeGatewayUrl = sanitizeSafeHttpUrl(paymentConfig.gatewayUrl);
           const showUpiSection = paymentConfig.method === 'upi_qr' || paymentConfig.method === 'both';
           const showGatewaySection = (paymentConfig.method === 'gateway_link' || paymentConfig.method === 'both') && Boolean(safeGatewayUrl);
-          const gpayDeepLink = paymentConfig.upiId && isValidUpiId(paymentConfig.upiId)
-            ? buildUpiPayUri({
-                upiId: paymentConfig.upiId,
-                payeeName: paymentConfig.payeeName || form.title,
-                amount: Number(paymentConfig.amount) || 0,
-                currency: paymentConfig.currency || 'INR',
-                note: form.title,
-                scheme: 'gpay',
-              })
-            : null;
-          const genericUpiLink = paymentConfig.upiId && isValidUpiId(paymentConfig.upiId)
-            ? buildUpiPayUri({
-                upiId: paymentConfig.upiId,
-                payeeName: paymentConfig.payeeName || form.title,
-                amount: Number(paymentConfig.amount) || 0,
-                currency: paymentConfig.currency || 'INR',
-                note: form.title,
-                scheme: 'upi',
-              })
-            : null;
+          const gpayLaunch =
+            paymentConfig.upiId && isValidUpiId(paymentConfig.upiId)
+              ? getGPayLaunchUrls({
+                  upiId: paymentConfig.upiId,
+                  payeeName: paymentConfig.payeeName || form.title,
+                  amount: Number(paymentConfig.amount) || 0,
+                  currency: paymentConfig.currency || 'INR',
+                  note: form.title,
+                })
+              : null;
+
+          const handleGPayLinkClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+            if (!gpayLaunch) return;
+            setPaymentLaunchHint(null);
+
+            if (!gpayLaunch.isMobile) {
+              e.preventDefault();
+              setPaymentLaunchHint(
+                'Direct Google Pay app launch works on mobile phones. On desktop, scan the QR code on the left using Google Pay on your phone.'
+              );
+              return;
+            }
+
+            if (gpayLaunch.isInAppBrowser) {
+              setPaymentLaunchHint(
+                'Opened inside an in-app browser (such as WhatsApp or Instagram), which may block direct app switches. If Google Pay does not open, tap the menu to open in Chrome/Safari or use "Save QR Code" below.'
+              );
+            }
+
+            // If user stays on page (app didn't open), try fallback scheme once then guide to Save QR
+            const fallbackTimer = window.setTimeout(() => {
+              if (document.visibilityState === 'visible') {
+                if (gpayLaunch.fallbackUrl && gpayLaunch.fallbackUrl !== gpayLaunch.primaryUrl) {
+                  window.location.href = gpayLaunch.fallbackUrl;
+                }
+                setPaymentLaunchHint(
+                  'If Google Pay did not open automatically, tap "Save QR Code" below and scan it from Gallery inside Google Pay, or copy the UPI ID above.'
+                );
+              }
+            }, 1500);
+
+            const cancelOnHide = () => {
+              if (document.visibilityState === 'hidden') {
+                window.clearTimeout(fallbackTimer);
+                document.removeEventListener('visibilitychange', cancelOnHide);
+              }
+            };
+            document.addEventListener('visibilitychange', cancelOnHide);
+          };
 
           return (
-            <form onSubmit={handleSubmit} className="space-y-5 animate-fade-in">
-              <div className={`rounded-3xl p-6 sm:p-8 border shadow-xl space-y-6 ${atmosphere.cardClass}`}>
+            <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5 animate-fade-in">
+              <div className={`rounded-2xl sm:rounded-3xl p-4 sm:p-8 border shadow-xl space-y-5 sm:space-y-6 ${atmosphere.cardClass}`}>
                 {/* Header & Amount Banner */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200/80">
                   <div className="space-y-1">
@@ -1655,7 +1687,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                     </p>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-slate-900 text-white text-center sm:text-right shrink-0 shadow-md">
+                  <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-900 text-white text-center sm:text-right shrink-0 shadow-md">
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-300">
                       Total Payable Fee
                     </span>
@@ -1667,32 +1699,40 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
 
                 {/* Google Pay / UPI QR & Gateway Buttons */}
                 {showUpiSection && (
-                  <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col md:flex-row items-center gap-6">
+                  <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col md:flex-row items-center gap-5 sm:gap-6">
                     {qrDisplaySrc && (
-                      <div className="p-3 bg-white rounded-2xl border border-slate-200 shadow-sm text-center shrink-0">
+                      <div className="p-3 bg-white rounded-2xl border border-slate-200 shadow-sm text-center shrink-0 w-full max-w-[220px] md:w-auto">
                         <img
                           src={qrDisplaySrc}
                           alt="Payment QR Code"
-                          className="w-44 h-44 object-contain mx-auto rounded-xl"
+                          className="w-40 h-40 sm:w-44 sm:h-44 object-contain mx-auto rounded-xl"
                         />
-                        <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-slate-600">
-                          <QrCode className="w-3.5 h-3.5 text-indigo-600" />
-                          Scan with Google Pay / Any UPI App
+                        <span className="mt-2 inline-flex items-center justify-center gap-1 text-[11px] font-bold text-slate-600">
+                          <QrCode className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                          <span>Scan with Google Pay / Any UPI App</span>
                         </span>
+                        <a
+                          href={qrDisplaySrc}
+                          download={`${(form.slug || form.title || 'event').replace(/[^a-zA-Z0-9-_]/g, '_')}-payment-qr.png`}
+                          className="mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold transition-colors"
+                        >
+                          <Download className="w-3.5 h-3.5 text-indigo-600" />
+                          <span>Save QR Code</span>
+                        </a>
                       </div>
                     )}
 
-                    <div className="flex-1 w-full space-y-3 text-center md:text-left">
+                    <div className="flex-1 w-full min-w-0 space-y-3 text-center md:text-left">
                       {paymentConfig.payeeName && (
                         <div>
                           <span className="text-[10px] font-bold uppercase text-slate-400 block">Pay To</span>
-                          <span className="text-sm font-bold text-slate-900">{paymentConfig.payeeName}</span>
+                          <span className="text-sm font-bold text-slate-900 break-words">{paymentConfig.payeeName}</span>
                         </div>
                       )}
 
                       {paymentConfig.upiId && (
                         <div className="flex items-center justify-center md:justify-start gap-2 flex-wrap">
-                          <span className="text-xs font-mono font-bold text-slate-800 bg-white px-3 py-1.5 rounded-xl border border-slate-200">
+                          <span className="text-xs font-mono font-bold text-slate-800 bg-white px-3 py-2 rounded-xl border border-slate-200 break-all max-w-full">
                             {paymentConfig.upiId}
                           </span>
                           <button
@@ -1702,7 +1742,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                               setCopiedUpi(true);
                               setTimeout(() => setCopiedUpi(false), 2000);
                             }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl cursor-pointer min-h-[36px]"
                           >
                             {copiedUpi ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                             <span>{copiedUpi ? 'Copied' : 'Copy UPI ID'}</span>
@@ -1710,25 +1750,32 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                         </div>
                       )}
 
-                      {(gpayDeepLink || genericUpiLink) && (
-                        <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5 pt-1">
-                          {gpayDeepLink && (
+                      {gpayLaunch && (
+                        <div className="space-y-2.5 pt-1">
+                          <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center md:justify-start gap-2.5">
                             <a
-                              href={gpayDeepLink}
-                              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-md transition-all"
+                              href={gpayLaunch.primaryUrl}
+                              onClick={handleGPayLinkClick}
+                              rel="noopener noreferrer"
+                              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-3 sm:py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white text-sm sm:text-xs font-bold shadow-md transition-all"
                             >
-                              <Smartphone className="w-4 h-4 text-emerald-400" />
+                              <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
                               <span>Pay {formatCurrencyAmount(paymentConfig.amount, paymentConfig.currency || 'INR')} with Google Pay</span>
                             </a>
-                          )}
-                          {genericUpiLink && (
                             <a
-                              href={genericUpiLink}
-                              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-bold transition-all"
+                              href={gpayLaunch.genericUpiUrl}
+                              rel="noopener noreferrer"
+                              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-3 sm:py-2.5 rounded-xl bg-white hover:bg-slate-100 active:scale-[0.99] text-slate-800 border border-slate-300 text-sm sm:text-xs font-bold transition-all"
                             >
                               <span>Other UPI Apps</span>
-                              <ExternalLink className="w-3.5 h-3.5" />
+                              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                             </a>
+                          </div>
+
+                          {paymentLaunchHint && (
+                            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] leading-relaxed text-left">
+                              {paymentLaunchHint}
+                            </div>
                           )}
                         </div>
                       )}
@@ -1844,7 +1891,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                 )}
 
                 {/* Gated Action Buttons */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+                <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
                   <Button
                     type="button"
                     variant="outline"
@@ -1854,6 +1901,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                       setSubmissionError(null);
                     }}
                     leftIcon={<ArrowLeft className="w-4 h-4" />}
+                    className="w-full sm:w-auto justify-center"
                   >
                     Back to Form Details
                   </Button>
@@ -1865,6 +1913,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                     disabled={!canSubmitAfterPayment || isSubmitting}
                     isLoading={isSubmitting}
                     rightIcon={<CheckCircle2 className="w-4 h-4" />}
+                    className="w-full sm:w-auto justify-center"
                     style={canSubmitAfterPayment ? { backgroundColor: accentColor } : undefined}
                   >
                     {canSubmitAfterPayment ? 'Verify Payment & Submit Registration' : 'Complete Payment Proof to Submit'}
@@ -1884,7 +1933,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
               <div
                 key={field.id}
                 id={`field-${field.field_key}`}
-                className={`rounded-2xl p-6 border transition-all duration-300 animate-fade-in ${
+                className={`rounded-2xl p-4 sm:p-6 border transition-all duration-300 animate-fade-in ${
                   errors[field.field_key]
                     ? 'border-rose-400 ring-2 ring-rose-200/50 shadow-sm'
                     : atmosphere.cardClass

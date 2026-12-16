@@ -379,26 +379,26 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
 
             return (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-semibold text-slate-500 mb-1">From Time</label>
                   <input
                     type="time"
                     value={start24}
                     disabled={disabled}
                     onChange={(e) => updateRange(e.target.value, end24)}
-                    className={`w-full px-4 py-2.5 text-sm bg-white border rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
+                    className={`w-full min-w-0 appearance-none px-3.5 sm:px-4 py-2.5 text-sm bg-white border rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
                       error ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
                     }`}
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-semibold text-slate-500 mb-1">To Time</label>
                   <input
                     type="time"
                     value={end24}
                     disabled={disabled}
                     onChange={(e) => updateRange(start24, e.target.value)}
-                    className={`w-full px-4 py-2.5 text-sm bg-white border rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
+                    className={`w-full min-w-0 appearance-none px-3.5 sm:px-4 py-2.5 text-sm bg-white border rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
                       error ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
                     }`}
                   />

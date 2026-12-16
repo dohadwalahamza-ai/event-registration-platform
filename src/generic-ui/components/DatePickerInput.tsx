@@ -161,7 +161,7 @@ export const DatePickerInput: React.FC<DatePickerInputProps> = ({
                 setViewMonth(nextParsed.month);
               }
             }}
-            className={`w-full pl-10 pr-28 py-2.5 text-sm bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
+            className={`w-full pl-10 pr-9 sm:pr-32 py-2.5 text-sm bg-white border rounded-xl text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
               error ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
             }`}
           />
@@ -206,7 +206,7 @@ export const DatePickerInput: React.FC<DatePickerInputProps> = ({
 
       {/* Calendar Popover with Instant Month & Year Dropdown Jump */}
       {isOpen && !disabled && (
-        <div className="absolute left-0 mt-2 z-50 w-72 sm:w-80 bg-white border border-slate-200 rounded-2xl shadow-xl p-3.5 animate-fade-in">
+        <div className="absolute left-0 mt-2 z-50 w-[min(20rem,calc(100vw-2.5rem))] bg-white border border-slate-200 rounded-2xl shadow-xl p-3 sm:p-3.5 animate-fade-in">
           {/* Quick Year + Month Controls */}
           <div className="flex items-center justify-between gap-1.5 mb-3">
             <button
@@ -236,7 +236,7 @@ export const DatePickerInput: React.FC<DatePickerInputProps> = ({
                 value={viewYear}
                 onChange={(e) => setViewYear(Number(e.target.value))}
                 aria-label="Select year"
-                className="w-22 px-2 py-1.5 text-xs font-bold rounded-lg border focus:outline-none cursor-pointer"
+                className="w-[74px] sm:w-20 shrink-0 px-1.5 sm:px-2 py-1.5 text-xs font-bold rounded-lg border focus:outline-none cursor-pointer"
                 style={{
                   color: accentColor,
                   backgroundColor: `${accentColor}12`,
