@@ -282,6 +282,28 @@ export function validateFormSubmission(
       }
     }
 
+    if (field.field_type === 'time_range' && field.configuration?.timeRangeMode === 'custom' && typeof val === 'string') {
+      const [s, e] = val.split(' - ');
+      if (!s?.trim() || !e?.trim()) {
+        errors[field.field_key] = 'Please select both start time and end time.';
+      } else {
+        const toMinutes = (label: string) => {
+          const m = label.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+          if (!m) return -1;
+          let h = Number(m[1]);
+          const ap = m[3].toUpperCase();
+          if (ap === 'PM' && h < 12) h += 12;
+          if (ap === 'AM' && h === 12) h = 0;
+          return h * 60 + Number(m[2]);
+        };
+        const sm = toMinutes(s);
+        const em = toMinutes(e);
+        if (sm >= 0 && em >= 0 && em <= sm) {
+          errors[field.field_key] = 'End time must be after start time.';
+        }
+      }
+    }
+
     const rules = field.validation_rules;
     if (rules) {
       if (rules.minLength && typeof val === 'string' && val.length < rules.minLength) {

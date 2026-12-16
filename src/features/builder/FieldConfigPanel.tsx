@@ -28,17 +28,34 @@ export const FieldConfigPanel: React.FC<FieldConfigPanelProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'general' | 'options' | 'validation' | 'logic'>('general');
   const [showTypeWarning, setShowTypeWarning] = useState(false);
+  const [newSlotStart, setNewSlotStart] = useState('09:00');
+  const [newSlotEnd, setNewSlotEnd] = useState('10:00');
+
+  const formatTime12h = (hhmm: string) => {
+    const [hStr, mStr] = (hhmm || '09:00').split(':');
+    const h = Number(hStr);
+    const m = mStr || '00';
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${String(h12).padStart(2, '0')}:${m} ${suffix}`;
+  };
 
   const handleTypeChange = (newType: FormFieldType) => {
     if (newType === field.field_type) return;
 
-    const isNowChoice = ['radio', 'checkbox', 'dropdown'].includes(newType);
+    const isNowChoice = ['radio', 'checkbox', 'dropdown', 'time_range'].includes(newType);
     let updatedOptions = field.options;
     if (isNowChoice && (!updatedOptions || updatedOptions.length === 0)) {
-      updatedOptions = [
-        { id: `opt-1`, label: 'Option 1', value: 'Option 1' },
-        { id: `opt-2`, label: 'Option 2', value: 'Option 2' },
-      ];
+      updatedOptions =
+        newType === 'time_range'
+          ? [
+              { id: 'opt-1', label: '07:00 AM - 08:00 AM', value: '07:00 AM - 08:00 AM', capacity: 5 },
+              { id: 'opt-2', label: '08:00 AM - 09:00 AM', value: '08:00 AM - 09:00 AM', capacity: 5 },
+            ]
+          : [
+              { id: `opt-1`, label: 'Option 1', value: 'Option 1' },
+              { id: `opt-2`, label: 'Option 2', value: 'Option 2' },
+            ];
     }
 
     setShowTypeWarning(true);
@@ -47,6 +64,10 @@ export const FieldConfigPanel: React.FC<FieldConfigPanelProps> = ({
       ...field,
       field_type: newType,
       options: updatedOptions,
+      configuration:
+        newType === 'time_range'
+          ? { ...(field.configuration || {}), timeRangeMode: field.configuration?.timeRangeMode || 'slots' }
+          : field.configuration,
       required: ['section_heading', 'info_text'].includes(newType) ? false : field.required,
     });
   };
@@ -118,7 +139,32 @@ export const FieldConfigPanel: React.FC<FieldConfigPanelProps> = ({
     });
   };
 
-  const isChoiceField = ['radio', 'checkbox', 'dropdown'].includes(field.field_type);
+  const handleAddTimeRangeSlot = () => {
+    if (!newSlotStart || !newSlotEnd) return;
+    const label = `${formatTime12h(newSlotStart)} - ${formatTime12h(newSlotEnd)}`;
+    const currentOptions = field.options || [];
+    const newOption: FieldOption = {
+      id: `opt-${Math.random().toString(36).substring(2, 7)}`,
+      label,
+      value: label,
+      capacity: 5,
+    };
+    handleUpdate({ options: [...currentOptions, newOption] });
+  };
+
+  const handleUpdateOptionCapacity = (id: string, capacityVal: string) => {
+    const num = capacityVal.trim() === '' ? undefined : Math.max(1, parseInt(capacityVal, 10) || 1);
+    const currentOptions = field.options || [];
+    handleUpdate({
+      options: currentOptions.map((opt) =>
+        opt.id === id ? { ...opt, capacity: num } : opt
+      ),
+    });
+  };
+
+  const isChoiceField = ['radio', 'checkbox', 'dropdown', 'time_range'].includes(field.field_type);
+  const isTimeRangeField = field.field_type === 'time_range';
+  const timeRangeMode = field.configuration?.timeRangeMode || 'slots';
   const isTextField = ['short_text', 'long_text', 'address'].includes(field.field_type);
   const isNumberField = field.field_type === 'number';
   const isMediaField = ['file_upload', 'photo_upload'].includes(field.field_type);
@@ -257,6 +303,7 @@ export const FieldConfigPanel: React.FC<FieldConfigPanelProps> = ({
                 <optgroup label="Date & Time">
                   <option value="date">Date Picker</option>
                   <option value="time">Time</option>
+                  <option value="time_range">Time Range / Slots (with Capacity)</option>
                   <option value="datetime">Date & Time</option>
                 </optgroup>
                 <optgroup label="Uploads & Media">
@@ -364,139 +411,257 @@ export const FieldConfigPanel: React.FC<FieldConfigPanelProps> = ({
         {/* TAB 2: OPTIONS */}
         {activeTab === 'options' && isChoiceField && (
           <div className="space-y-4">
-            {/* Single vs Multiple choice answer mode */}
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
-              <label className="block font-bold text-slate-800 text-[11px] uppercase tracking-wider">
-                Answer Selection Mode
-              </label>
-              <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-200/70 rounded-lg text-xs font-semibold">
-                <button
-                  type="button"
-                  onClick={() => handleUpdate({ field_type: 'radio' })}
-                  className={`py-1.5 px-2 rounded-md transition-all text-center cursor-pointer ${
-                    field.field_type === 'radio' || field.field_type === 'dropdown'
-                      ? 'bg-white text-indigo-700 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Single Choice
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleUpdate({ field_type: 'checkbox' })}
-                  className={`py-1.5 px-2 rounded-md transition-all text-center cursor-pointer ${
-                    field.field_type === 'checkbox'
-                      ? 'bg-white text-indigo-700 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Multiple Choices
-                </button>
-              </div>
-              <p className="text-[10px] text-slate-500">
-                {field.field_type === 'checkbox'
-                  ? 'Respondents can select multiple answers (Checkboxes).'
-                  : 'Respondents can select only one answer (Radio buttons).'}
-              </p>
-            </div>
-
-            <div className="flex items-center justify-between pt-1">
-              <span className="font-semibold text-slate-700">Choice Options</span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleAddOption}
-                  className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-700 font-semibold py-1 px-2 rounded-lg hover:bg-indigo-50 transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add Option
-                </button>
-                {!hasOtherOption && (
+            {/* Time Range Mode Switcher vs Single/Multiple Choice Mode */}
+            {isTimeRangeField ? (
+              <div className="p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl space-y-2">
+                <label className="block font-bold text-indigo-950 text-[11px] uppercase tracking-wider">
+                  Time Range Mode
+                </label>
+                <div className="grid grid-cols-2 gap-1.5 p-1 bg-indigo-100/70 rounded-lg text-xs font-semibold">
                   <button
                     type="button"
-                    onClick={handleAddOtherOption}
-                    className="flex items-center gap-1 text-xs text-emerald-600 hover:text-emerald-700 font-semibold py-1 px-2 rounded-lg hover:bg-emerald-50 transition-colors"
-                    title="Add an 'Other' option with manual text box input"
+                    onClick={() =>
+                      handleUpdate({
+                        configuration: { ...(field.configuration || {}), timeRangeMode: 'slots' },
+                      })
+                    }
+                    className={`py-1.5 px-2 rounded-md transition-all text-center cursor-pointer ${
+                      timeRangeMode !== 'custom'
+                        ? 'bg-white text-indigo-700 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    Add &quot;Other&quot;
+                    Predefined Slots
                   </button>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              {(field.options || []).map((opt, idx) => {
-                const isOther =
-                  opt.is_other ||
-                  opt.label?.trim().toLowerCase() === 'other' ||
-                  opt.label?.trim().toLowerCase() === 'other...' ||
-                  opt.value?.trim().toLowerCase() === 'other';
-
-                return (
-                  <div key={opt.id} className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] text-slate-400 w-4 font-mono font-bold">{idx + 1}.</span>
-                      <input
-                        type="text"
-                        value={opt.label}
-                        onChange={(e) => handleUpdateOption(opt.id, e.target.value)}
-                        placeholder="Option label"
-                        className="flex-1 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:bg-white focus:ring-1 focus:ring-indigo-500"
-                      />
-                      {isOther && (
-                        <span className="text-[9px] font-bold text-emerald-700 bg-emerald-100/80 border border-emerald-200 px-1.5 py-0.5 rounded-md shrink-0">
-                          Text Box
-                        </span>
-                      )}
-                      {(field.options || []).length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveOption(opt.id)}
-                          className="text-slate-400 hover:text-rose-600 p-1 rounded hover:bg-slate-100"
-                          title="Delete option"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-
-                    {isOther && (
-                      <p className="text-[10px] text-emerald-600 font-medium pl-6">
-                        ✏️ Respondents selecting this will get a text box to enter their custom answer.
-                      </p>
-                    )}
-
-                  {/* Destination section routing (single choice) */}
-                  {field.field_type !== 'checkbox' && availableSections.length > 0 && (
-                    <div className="flex items-center gap-1.5 pl-6 text-[11px] text-slate-500">
-                      <span className="font-semibold text-slate-600 shrink-0">Then go to:</span>
-                      <select
-                        value={opt.destination_section_id || 'next_section'}
-                        onChange={(e) => {
-                          const val = e.target.value === 'next_section' ? undefined : e.target.value;
-                          const currentOptions = field.options || [];
-                          const updated = currentOptions.map((o) =>
-                            o.id === opt.id ? { ...o, destination_section_id: val } : o
-                          );
-                          handleUpdate({ options: updated });
-                        }}
-                        className="flex-1 bg-white border border-slate-200 rounded-md px-2 py-1 text-slate-700 text-xs font-medium focus:ring-1 focus:ring-indigo-500"
-                      >
-                        <option value="next_section">Continue to next section (default)</option>
-                        {availableSections.map((sec) => (
-                          <option key={sec.id} value={sec.id}>
-                            Go to: {sec.title}
-                          </option>
-                        ))}
-                        <option value="submit">Submit form</option>
-                      </select>
-                    </div>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleUpdate({
+                        configuration: { ...(field.configuration || {}), timeRangeMode: 'custom' },
+                      })
+                    }
+                    className={`py-1.5 px-2 rounded-md transition-all text-center cursor-pointer ${
+                      timeRangeMode === 'custom'
+                        ? 'bg-white text-indigo-700 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Custom Start–End
+                  </button>
                 </div>
-              );
-            })}
-          </div>
+                <p className="text-[10px] text-indigo-800">
+                  {timeRangeMode === 'custom'
+                    ? 'Attendees select their own From Time and To Time.'
+                    : 'Attendees choose from your timing slots below. Full slots disappear automatically.'}
+                </p>
+              </div>
+            ) : (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                <label className="block font-bold text-slate-800 text-[11px] uppercase tracking-wider">
+                  Answer Selection Mode
+                </label>
+                <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-200/70 rounded-lg text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => handleUpdate({ field_type: 'radio' })}
+                    className={`py-1.5 px-2 rounded-md transition-all text-center cursor-pointer ${
+                      field.field_type === 'radio'
+                        ? 'bg-white text-indigo-700 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Radio
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleUpdate({ field_type: 'dropdown' })}
+                    className={`py-1.5 px-2 rounded-md transition-all text-center cursor-pointer ${
+                      field.field_type === 'dropdown'
+                        ? 'bg-white text-indigo-700 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Dropdown
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleUpdate({ field_type: 'checkbox' })}
+                    className={`py-1.5 px-2 rounded-md transition-all text-center cursor-pointer ${
+                      field.field_type === 'checkbox'
+                        ? 'bg-white text-indigo-700 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Multi
+                  </button>
+                </div>
+                <p className="text-[10px] text-slate-500">
+                  {field.field_type === 'checkbox'
+                    ? 'Respondents can select multiple answers (Checkboxes).'
+                    : field.field_type === 'dropdown'
+                    ? 'Compact dropdown list (auto-hides options when capacity is full).'
+                    : 'Respondents can select only one answer (Radio buttons).'}
+                </p>
+              </div>
+            )}
+
+            {/* Quick Time Range Slot Builder */}
+            {isTimeRangeField && timeRangeMode !== 'custom' && (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                <span className="block font-bold text-slate-700 text-[11px]">
+                  Quick Add Time Range Slot
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] text-slate-500 mb-0.5">From Time</label>
+                    <input
+                      type="time"
+                      value={newSlotStart}
+                      onChange={(e) => setNewSlotStart(e.target.value)}
+                      className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] text-slate-500 mb-0.5">To Time</label>
+                    <input
+                      type="time"
+                      value={newSlotEnd}
+                      onChange={(e) => setNewSlotEnd(e.target.value)}
+                      className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddTimeRangeSlot}
+                  className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Slot ({formatTime12h(newSlotStart)} - {formatTime12h(newSlotEnd)})</span>
+                </button>
+              </div>
+            )}
+
+            {(!isTimeRangeField || timeRangeMode !== 'custom') && (
+              <>
+                <div className="flex items-center justify-between pt-1">
+                  <span className="font-semibold text-slate-700">
+                    {isTimeRangeField ? 'Configured Time Slots' : 'Choice Options'}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleAddOption}
+                      className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-700 font-semibold py-1 px-2 rounded-lg hover:bg-indigo-50 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add Option
+                    </button>
+                    {!isTimeRangeField && !hasOtherOption && (
+                      <button
+                        type="button"
+                        onClick={handleAddOtherOption}
+                        className="flex items-center gap-1 text-xs text-emerald-600 hover:text-emerald-700 font-semibold py-1 px-2 rounded-lg hover:bg-emerald-50 transition-colors"
+                        title="Add an 'Other' option with manual text box input"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Add &quot;Other&quot;
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  {(field.options || []).map((opt, idx) => {
+                    const isOther =
+                      opt.is_other ||
+                      opt.label?.trim().toLowerCase() === 'other' ||
+                      opt.label?.trim().toLowerCase() === 'other...' ||
+                      opt.value?.trim().toLowerCase() === 'other';
+
+                    return (
+                      <div key={opt.id} className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] text-slate-400 w-4 font-mono font-bold">{idx + 1}.</span>
+                          <input
+                            type="text"
+                            value={opt.label}
+                            onChange={(e) => handleUpdateOption(opt.id, e.target.value)}
+                            placeholder="Option label"
+                            className="flex-1 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:bg-white focus:ring-1 focus:ring-indigo-500"
+                          />
+                          {isOther && (
+                            <span className="text-[9px] font-bold text-emerald-700 bg-emerald-100/80 border border-emerald-200 px-1.5 py-0.5 rounded-md shrink-0">
+                              Text Box
+                            </span>
+                          )}
+                          {(field.options || []).length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveOption(opt.id)}
+                              className="text-slate-400 hover:text-rose-600 p-1 rounded hover:bg-slate-100"
+                              title="Delete option"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Max Capacity Limit per option/slot */}
+                        {!isOther && (
+                          <div className="flex items-center justify-between gap-2 pl-6">
+                            <span className="text-[10px] font-semibold text-slate-500">
+                              Max Capacity (auto-hide when full):
+                            </span>
+                            <input
+                              type="number"
+                              min="1"
+                              value={opt.capacity ?? ''}
+                              onChange={(e) => handleUpdateOptionCapacity(opt.id, e.target.value)}
+                              placeholder="Unlimited"
+                              className="w-24 px-2 py-1 bg-white border border-slate-200 rounded-md text-xs font-semibold text-slate-800 placeholder:text-slate-400 placeholder:font-normal focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                            />
+                          </div>
+                        )}
+
+                        {isOther && (
+                          <p className="text-[10px] text-emerald-600 font-medium pl-6">
+                            ✏️ Respondents selecting this will get a text box to enter their custom answer.
+                          </p>
+                        )}
+
+                        {/* Destination section routing (single choice) */}
+                        {field.field_type !== 'checkbox' && availableSections.length > 0 && (
+                          <div className="flex items-center gap-1.5 pl-6 text-[11px] text-slate-500">
+                            <span className="font-semibold text-slate-600 shrink-0">Then go to:</span>
+                            <select
+                              value={opt.destination_section_id || 'next_section'}
+                              onChange={(e) => {
+                                const val = e.target.value === 'next_section' ? undefined : e.target.value;
+                                const currentOptions = field.options || [];
+                                const updated = currentOptions.map((o) =>
+                                  o.id === opt.id ? { ...o, destination_section_id: val } : o
+                                );
+                                handleUpdate({ options: updated });
+                              }}
+                              className="flex-1 bg-white border border-slate-200 rounded-md px-2 py-1 text-slate-700 text-xs font-medium focus:ring-1 focus:ring-indigo-500"
+                            >
+                              <option value="next_section">Continue to next section (default)</option>
+                              {availableSections.map((sec) => (
+                                <option key={sec.id} value={sec.id}>
+                                  Go to: {sec.title}
+                                </option>
+                              ))}
+                              <option value="submit">Submit form</option>
+                            </select>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
         )}
 

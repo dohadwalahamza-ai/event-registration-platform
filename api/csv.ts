@@ -93,6 +93,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       (f) => !['section_heading', 'info_text'].includes(f.field_type)
     );
 
+    const parsedTheme =
+      typeof form?.theme_config === 'string'
+        ? JSON.parse(form.theme_config || '{}')
+        : (form?.theme_config || {});
+    const hasPaymentInfo =
+      Boolean(parsedTheme?.payment?.enabled) ||
+      submissions.some(
+        (s) =>
+          s.submission_data?._payment_txn_id ||
+          s.submission_data?._payment_status
+      );
+
     // Build CSV Headers
     const headers = [
       'Event Name',
@@ -102,6 +114,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       'Email Address',
       'Phone / WhatsApp',
       ...dataFields.map((f) => f.label || f.field_key),
+      ...(hasPaymentInfo ? ['Payment Status', 'Payment Amount', 'Transaction / UTR ID'] : []),
       'Admin Notes / Remarks',
     ];
 
@@ -128,6 +141,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         escapeCsvCell(sub.applicant_email || data.email || ''),
         escapeCsvCell(phone),
         ...dataFields.map((f) => escapeCsvCell(data[f.field_key])),
+        ...(hasPaymentInfo
+          ? [
+              escapeCsvCell(data._payment_status || ''),
+              escapeCsvCell(
+                data._payment_amount !== undefined
+                  ? `${data._payment_currency || 'INR'} ${data._payment_amount}`
+                  : ''
+              ),
+              escapeCsvCell(data._payment_txn_id || ''),
+            ]
+          : []),
         escapeCsvCell(adminNote),
       ];
 

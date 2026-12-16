@@ -259,3 +259,35 @@ export async function compressBannerImage(file: File): Promise<CompressionResult
     maxSizeBytes: 60 * 1024, // 60 KB maximum budget
   });
 }
+
+/**
+ * Payment QR code optimizer: keeps QR codes crisp and scannable while tiny (<= 40 KB).
+ */
+export async function compressQrImage(file: File): Promise<CompressionResult> {
+  const isWebp = isWebpSupported();
+  const outputType = isWebp ? 'image/webp' : 'image/jpeg';
+
+  return compressImage(file, {
+    maxWidth: 480,
+    maxHeight: 480,
+    quality: 0.85,
+    outputType,
+    maxSizeBytes: 40 * 1024,
+  });
+}
+
+/**
+ * Payment screenshot receipt optimizer: legible transaction ID & amount while <= 45 KB.
+ */
+export async function compressPaymentScreenshot(file: File): Promise<CompressionResult> {
+  const isWebp = isWebpSupported();
+  const outputType = isWebp ? 'image/webp' : 'image/jpeg';
+
+  return compressImage(file, {
+    maxWidth: 640,
+    maxHeight: 960,
+    quality: 0.72,
+    outputType,
+    maxSizeBytes: 45 * 1024,
+  });
+}

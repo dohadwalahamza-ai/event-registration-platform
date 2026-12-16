@@ -8,6 +8,7 @@ import {
   apiSaveForm,
   apiDeleteForm,
   apiGetSubmissions,
+  apiGetSlotAvailability,
   apiSaveSubmission,
   apiUpdateSubmissionStatus,
   apiDeleteSubmission,
@@ -1875,7 +1876,18 @@ export class StorageService {
       applicant_email: applicantEmail,
     };
 
-    // 1. Immediately persist locally so submission is never lost
+    // 1. Primary: Persist to Vercel Postgres API FIRST so server-side capacity & payment gates enforce atomically
+    const apiResult = await apiSaveSubmission(newSub);
+    if (!apiResult.ok && apiResult.status >= 400) {
+      const err: any = new Error(apiResult.error || 'Submission rejected.');
+      err.code = apiResult.code;
+      err.fieldKey = apiResult.fieldKey;
+      err.optionValue = apiResult.optionValue;
+      err.status = apiResult.status;
+      throw err;
+    }
+
+    // 2. Persist locally after server validation succeeds
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.SUBMISSIONS);
       const currentSubs: Submission[] = raw ? JSON.parse(raw) : [];
@@ -1889,9 +1901,6 @@ export class StorageService {
     } catch (e) {
       console.warn('Failed to save submission to localStorage:', e);
     }
-
-    // 1b. Primary: Persist to Vercel Postgres API
-    apiSaveSubmission(newSub).catch((err) => console.warn('Vercel API saveSubmission error:', err));
 
     // 2. Persist to Supabase with Foreign Key pre-check & timeout guard
     const supabase = getSupabaseClient();
@@ -1950,6 +1959,34 @@ export class StorageService {
     }
 
     return newSub;
+  }
+
+  static async getSlotAvailability(formIdOrSlug: string): Promise<Record<string, Record<string, number>>> {
+    return apiGetSlotAvailability(formIdOrSlug);
+  }
+
+  static async updateSubmissionPaymentStatus(
+    submissionId: string,
+    paymentStatus: 'pending_verification' | 'verified' | 'rejected'
+  ): Promise<void> {
+    invalidateStorageCache();
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.SUBMISSIONS);
+      if (raw) {
+        const list: Submission[] = JSON.parse(raw);
+        const next = list.map((s) =>
+          s.id === submissionId
+            ? {
+                ...s,
+                submission_data: { ...(s.submission_data || {}), _payment_status: paymentStatus },
+              }
+            : s
+        );
+        localStorage.setItem(STORAGE_KEYS.SUBMISSIONS, JSON.stringify(next));
+      }
+    } catch {}
+
+    await apiUpdateSubmissionStatus(submissionId, undefined, undefined, paymentStatus);
   }
 
   static async updateSubmissionStatus(

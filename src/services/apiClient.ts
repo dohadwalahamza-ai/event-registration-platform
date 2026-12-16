@@ -82,28 +82,65 @@ export async function apiGetSubmissions(formId?: string): Promise<Submission[] |
   }
 }
 
-export async function apiSaveSubmission(sub: Submission): Promise<boolean> {
+export interface ApiSaveSubmissionResult {
+  ok: boolean;
+  status: number;
+  error?: string;
+  code?: string;
+  fieldKey?: string;
+  optionValue?: string;
+}
+
+export async function apiGetSlotAvailability(
+  formIdOrSlug: string
+): Promise<Record<string, Record<string, number>>> {
+  try {
+    const res = await fetchWithTimeout(
+      `/api/availability?formId=${encodeURIComponent(formIdOrSlug)}&_t=${Date.now()}`
+    );
+    if (!res.ok) return {};
+    const data = await res.json();
+    return data.counts || {};
+  } catch (e) {
+    console.warn('apiGetSlotAvailability error:', e);
+    return {};
+  }
+}
+
+export async function apiSaveSubmission(sub: Submission): Promise<ApiSaveSubmissionResult> {
   try {
     const res = await fetchWithTimeout('/api/submissions', {
       method: 'POST',
       body: JSON.stringify(sub),
     });
-    return res.ok;
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      return { ok: true, status: res.status };
+    }
+    return {
+      ok: false,
+      status: res.status,
+      error: data.error || 'Submission rejected by server.',
+      code: data.code,
+      fieldKey: data.fieldKey,
+      optionValue: data.optionValue,
+    };
   } catch (e) {
     console.warn('apiSaveSubmission error:', e);
-    return false;
+    return { ok: false, status: 0 };
   }
 }
 
 export async function apiUpdateSubmissionStatus(
   id: string,
   status?: string,
-  adminNotes?: string
+  adminNotes?: string,
+  paymentStatus?: 'pending_verification' | 'verified' | 'rejected'
 ): Promise<boolean> {
   try {
     const res = await fetchWithTimeout('/api/submissions', {
       method: 'PATCH',
-      body: JSON.stringify({ id, status, admin_notes: adminNotes }),
+      body: JSON.stringify({ id, status, admin_notes: adminNotes, payment_status: paymentStatus }),
     });
     return res.ok;
   } catch (e) {

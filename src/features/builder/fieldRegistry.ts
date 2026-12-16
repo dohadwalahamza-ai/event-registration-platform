@@ -156,6 +156,15 @@ export const FIELD_DEFINITIONS: FieldDefinition[] = [
     defaultLabel: 'Preferred Time',
   },
   {
+    type: 'time_range',
+    label: 'Time Range / Slots',
+    category: 'datetime',
+    description: 'Start–end time range or capacity-limited timing slots',
+    iconName: 'CalendarClock',
+    defaultLabel: 'Preferred Time Slot',
+    hasOptions: true,
+  },
+  {
     type: 'datetime',
     label: 'Date & Time',
     category: 'datetime',
@@ -251,6 +260,7 @@ export function getFieldIcon(type: FormFieldType) {
       return Calendar;
     case 'time':
       return Clock;
+    case 'time_range':
     case 'datetime':
       return CalendarClock;
     case 'photo_upload':

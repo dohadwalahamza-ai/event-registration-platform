@@ -28,10 +28,26 @@ import {
   Layers,
   Quote,
   Eye,
+  IndianRupee,
+  QrCode,
+  ShieldCheck,
+  Smartphone,
+  UploadCloud,
+  Copy,
+  Check,
+  X,
 } from 'lucide-react';
 import { Button } from '../../generic-ui/components/Button';
 import { RichTextRenderer } from '../../generic-ui/components/RichTextRenderer';
 import { stripHtml } from '../../utils/sanitizeHtml';
+import { compressPaymentScreenshot, validatePhotoUpload } from '../../utils/imageCompressor';
+import {
+  buildUpiPayUri,
+  formatCurrencyAmount,
+  generateUpiQrDataUrl,
+  isValidUpiId,
+  sanitizeSafeHttpUrl,
+} from '../../utils/paymentHelpers';
 import confetti from 'canvas-confetti';
 
 interface PublicRegistrationPageProps {
@@ -53,6 +69,14 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
   const [submissionId, setSubmissionId] = useState<string | null>(null);
   const [currentSectionIndex, setCurrentSectionIndex] = useState(0);
   const [sectionHistory, setSectionHistory] = useState<number[]>([0]);
+  const [slotCounts, setSlotCounts] = useState<Record<string, Record<string, number>>>({});
+  const [isPaymentStep, setIsPaymentStep] = useState(false);
+  const [paymentTxnId, setPaymentTxnId] = useState('');
+  const [paymentScreenshot, setPaymentScreenshot] = useState<string | null>(null);
+  const [paymentScreenshotSizeKB, setPaymentScreenshotSizeKB] = useState<number | null>(null);
+  const [isProcessingReceipt, setIsProcessingReceipt] = useState(false);
+  const [autoQrUrl, setAutoQrUrl] = useState<string | null>(null);
+  const [copiedUpi, setCopiedUpi] = useState(false);
 
   // Reset all state when form ID or slug changes so no previous form state leaks
   useEffect(() => {
@@ -64,6 +88,23 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
     setSubmissionId(null);
     setCurrentSectionIndex(0);
     setSectionHistory([0]);
+    setIsPaymentStep(false);
+    setPaymentTxnId('');
+    setPaymentScreenshot(null);
+    setPaymentScreenshotSizeKB(null);
+    setIsProcessingReceipt(false);
+
+    // Fetch live slot availability when any field has capacity limits
+    const hasCappedFields = (form.fields || []).some((f) =>
+      (f.options || []).some((o) => typeof o.capacity === 'number' && o.capacity > 0)
+    );
+    if (!isPreview && hasCappedFields) {
+      StorageService.getSlotAvailability(form.id)
+        .then((counts) => setSlotCounts(counts))
+        .catch(() => {});
+    } else {
+      setSlotCounts({});
+    }
 
     // If fresh or clear cache flag is in URL, wipe old state
     const isFresh =
@@ -122,6 +163,33 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
 
   const fields = form.fields || [];
   const theme: FormThemeConfig = parseThemeConfig(form.theme_config);
+  const paymentConfig = theme.payment?.enabled ? theme.payment : null;
+
+  // Generate live UPI QR automatically on client if payment is enabled and UPI ID is configured
+  useEffect(() => {
+    let active = true;
+    if (paymentConfig && !paymentConfig.qrCodeUrl && paymentConfig.upiId && isValidUpiId(paymentConfig.upiId)) {
+      const uri = buildUpiPayUri({
+        upiId: paymentConfig.upiId,
+        payeeName: paymentConfig.payeeName || form.title,
+        amount: Number(paymentConfig.amount) || 0,
+        currency: paymentConfig.currency || 'INR',
+        note: form.title,
+      });
+      generateUpiQrDataUrl(uri)
+        .then((url) => {
+          if (active) setAutoQrUrl(url);
+        })
+        .catch(() => {
+          if (active) setAutoQrUrl(null);
+        });
+    } else {
+      setAutoQrUrl(null);
+    }
+    return () => {
+      active = false;
+    };
+  }, [paymentConfig?.enabled, paymentConfig?.upiId, paymentConfig?.payeeName, paymentConfig?.amount, paymentConfig?.currency, paymentConfig?.qrCodeUrl, form.title]);
 
   const accentColor = theme.accentColor || '#4f46e5';
   const backgroundStyle = theme.backgroundStyle || 'banner_glass';
@@ -441,6 +509,11 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
 
     setErrors({});
     if (nextIdx === -1) {
+      if (paymentConfig?.enabled) {
+        setIsPaymentStep(true);
+        if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       handleSubmit(e as unknown as React.FormEvent);
       return;
     }
@@ -511,9 +584,41 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
       return;
     }
 
+    // If payment is required and user hasn't entered the payment step yet, gate them into Payment Step first
+    if (paymentConfig?.enabled && !isPaymentStep) {
+      setIsPaymentStep(true);
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
+
+    // Enforce payment proof before submitting when on Payment Step
+    if (paymentConfig?.enabled && isPaymentStep) {
+      const cleanTxn = paymentTxnId.trim();
+      if (paymentConfig.requireTransactionId !== false) {
+        if (cleanTxn.length < 6 || !/^[a-zA-Z0-9._\-\/]+$/.test(cleanTxn)) {
+          setSubmissionError('Please complete payment and enter a valid Transaction / UTR Reference ID (at least 6 characters).');
+          return;
+        }
+      }
+      if (paymentConfig.requireScreenshot && !paymentScreenshot) {
+        setSubmissionError('Please upload your payment screenshot before submitting.');
+        return;
+      }
+    }
+
     setIsSubmitting(true);
     try {
       const sanitized = sanitizeSubmissionData(fields, formValues);
+      if (paymentConfig?.enabled) {
+        if (paymentTxnId.trim()) sanitized._payment_txn_id = paymentTxnId.trim();
+        if (paymentScreenshot) sanitized._payment_screenshot = paymentScreenshot;
+        sanitized._payment_amount = Number(paymentConfig.amount) || 0;
+        sanitized._payment_currency = paymentConfig.currency || 'INR';
+        sanitized._payment_method = paymentConfig.method || 'upi_qr';
+        sanitized._payment_status = 'pending_verification';
+      }
       let subId = `REG-${Date.now().toString(36).toUpperCase()}`;
 
       if (!isPreview) {
@@ -527,7 +632,32 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
           if (sub && sub.id) {
             subId = sub.id;
           }
-        } catch (storageErr) {
+        } catch (storageErr: any) {
+          // Handle server-side capacity / payment / deadline / duplicate UTR rejections cleanly (never fake success!)
+          if (storageErr?.status >= 400 || storageErr?.code) {
+            setSubmissionError(storageErr.message || 'Registration could not be completed. Please review your details.');
+            if (storageErr?.code === 'SLOT_FULL') {
+              StorageService.getSlotAvailability(form.id)
+                .then((counts) => setSlotCounts(counts))
+                .catch(() => {});
+              if (storageErr.fieldKey) {
+                setFormValues((prev) => {
+                  const next = { ...prev };
+                  delete next[storageErr.fieldKey];
+                  return next;
+                });
+                setIsPaymentStep(false);
+                if (isStepByStep) {
+                  const targetSecIdx = sections.findIndex((s) =>
+                    s.fields.some((f) => f.field_key === storageErr.fieldKey)
+                  );
+                  if (targetSecIdx >= 0) setCurrentSectionIndex(targetSecIdx);
+                }
+              }
+            }
+            return;
+          }
+
           console.warn('StorageService submission error, saving fallback locally:', storageErr);
           const applicantName = sanitized.full_name || sanitized.applicant_name || sanitized.name || sanitized.team_name || 'Participant';
           const applicantEmail = sanitized.email || sanitized.contact_email || '';
@@ -603,8 +733,40 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
     setSubmissionId(null);
     setCurrentSectionIndex(0);
     setSectionHistory([0]);
+    setIsPaymentStep(false);
+    setPaymentTxnId('');
+    setPaymentScreenshot(null);
+    setPaymentScreenshotSizeKB(null);
+    if (!isPreview) {
+      StorageService.getSlotAvailability(form.id)
+        .then((counts) => setSlotCounts(counts))
+        .catch(() => {});
+    }
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleReceiptUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSubmissionError(null);
+    const validation = validatePhotoUpload(file);
+    if (!validation.valid) {
+      setSubmissionError(validation.error || 'Invalid payment screenshot.');
+      e.target.value = '';
+      return;
+    }
+    setIsProcessingReceipt(true);
+    try {
+      const compressed = await compressPaymentScreenshot(file);
+      setPaymentScreenshot(compressed.dataUrl);
+      setPaymentScreenshotSizeKB(Math.max(1, Math.round(compressed.compressedSize / 1024)));
+    } catch (err: any) {
+      setSubmissionError(err?.message || 'Could not process screenshot.');
+    } finally {
+      setIsProcessingReceipt(false);
+      e.target.value = '';
     }
   };
 
@@ -1102,8 +1264,8 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
           );
         })()}
 
-        {/* Multi-Section Step Progress Indicator (Visible in Mode B — Step-by-step) */}
-        {isStepByStep && hasMultipleSections && (() => {
+        {/* Multi-Section Step Progress Indicator (Visible in Mode B — Step-by-step, hidden during payment step) */}
+        {!isPaymentStep && isStepByStep && hasMultipleSections && (() => {
           const currentVisibleFields = currentSection.fields.filter(
             (f) => evaluateFieldVisibility(f, fields, formValues)
           );
@@ -1324,7 +1486,276 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
           );
         })()}
 
-        {/* Dynamic Form Questions Container */}
+        {/* Dynamic Form Questions Container OR Gated Payment Step */}
+        {isPaymentStep && paymentConfig ? (() => {
+          const cleanTxn = paymentTxnId.trim();
+          const txnReady =
+            paymentConfig.requireTransactionId === false ||
+            (cleanTxn.length >= 6 && /^[a-zA-Z0-9._\-\/]+$/.test(cleanTxn));
+          const screenshotReady = !paymentConfig.requireScreenshot || Boolean(paymentScreenshot);
+          const canSubmitAfterPayment = txnReady && screenshotReady;
+          const qrDisplaySrc = paymentConfig.qrCodeUrl || autoQrUrl;
+          const safeGatewayUrl = sanitizeSafeHttpUrl(paymentConfig.gatewayUrl);
+          const showUpiSection = paymentConfig.method === 'upi_qr' || paymentConfig.method === 'both';
+          const showGatewaySection = (paymentConfig.method === 'gateway_link' || paymentConfig.method === 'both') && Boolean(safeGatewayUrl);
+          const gpayDeepLink = paymentConfig.upiId && isValidUpiId(paymentConfig.upiId)
+            ? buildUpiPayUri({
+                upiId: paymentConfig.upiId,
+                payeeName: paymentConfig.payeeName || form.title,
+                amount: Number(paymentConfig.amount) || 0,
+                currency: paymentConfig.currency || 'INR',
+                note: form.title,
+                scheme: 'gpay',
+              })
+            : null;
+          const genericUpiLink = paymentConfig.upiId && isValidUpiId(paymentConfig.upiId)
+            ? buildUpiPayUri({
+                upiId: paymentConfig.upiId,
+                payeeName: paymentConfig.payeeName || form.title,
+                amount: Number(paymentConfig.amount) || 0,
+                currency: paymentConfig.currency || 'INR',
+                note: form.title,
+                scheme: 'upi',
+              })
+            : null;
+
+          return (
+            <form onSubmit={handleSubmit} className="space-y-5 animate-fade-in">
+              <div className={`rounded-3xl p-6 sm:p-8 border shadow-xl space-y-6 ${atmosphere.cardClass}`}>
+                {/* Header & Amount Banner */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200/80">
+                  <div className="space-y-1">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-700 border border-emerald-500/30">
+                      <IndianRupee className="w-3.5 h-3.5" />
+                      Payment Step Required
+                    </span>
+                    <h2 className={`text-xl sm:text-2xl font-extrabold ${atmosphere.headingClass}`}>
+                      Complete Payment to Submit
+                    </h2>
+                    <p className={`text-xs sm:text-sm ${atmosphere.descClass}`}>
+                      {paymentConfig.instructions || 'Pay the registration fee below and enter your payment proof to unlock final submission.'}
+                    </p>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-slate-900 text-white text-center sm:text-right shrink-0 shadow-md">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-300">
+                      Total Payable Fee
+                    </span>
+                    <span className="text-2xl sm:text-3xl font-extrabold text-emerald-400">
+                      {formatCurrencyAmount(paymentConfig.amount, paymentConfig.currency || 'INR')}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Google Pay / UPI QR & Gateway Buttons */}
+                {showUpiSection && (
+                  <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col md:flex-row items-center gap-6">
+                    {qrDisplaySrc && (
+                      <div className="p-3 bg-white rounded-2xl border border-slate-200 shadow-sm text-center shrink-0">
+                        <img
+                          src={qrDisplaySrc}
+                          alt="Payment QR Code"
+                          className="w-44 h-44 object-contain mx-auto rounded-xl"
+                        />
+                        <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-slate-600">
+                          <QrCode className="w-3.5 h-3.5 text-indigo-600" />
+                          Scan with Google Pay / Any UPI App
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex-1 w-full space-y-3 text-center md:text-left">
+                      {paymentConfig.payeeName && (
+                        <div>
+                          <span className="text-[10px] font-bold uppercase text-slate-400 block">Pay To</span>
+                          <span className="text-sm font-bold text-slate-900">{paymentConfig.payeeName}</span>
+                        </div>
+                      )}
+
+                      {paymentConfig.upiId && (
+                        <div className="flex items-center justify-center md:justify-start gap-2 flex-wrap">
+                          <span className="text-xs font-mono font-bold text-slate-800 bg-white px-3 py-1.5 rounded-xl border border-slate-200">
+                            {paymentConfig.upiId}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(paymentConfig.upiId || '');
+                              setCopiedUpi(true);
+                              setTimeout(() => setCopiedUpi(false), 2000);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl cursor-pointer"
+                          >
+                            {copiedUpi ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                            <span>{copiedUpi ? 'Copied' : 'Copy UPI ID'}</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {(gpayDeepLink || genericUpiLink) && (
+                        <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5 pt-1">
+                          {gpayDeepLink && (
+                            <a
+                              href={gpayDeepLink}
+                              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-md transition-all"
+                            >
+                              <Smartphone className="w-4 h-4 text-emerald-400" />
+                              <span>Pay {formatCurrencyAmount(paymentConfig.amount, paymentConfig.currency || 'INR')} with Google Pay</span>
+                            </a>
+                          )}
+                          {genericUpiLink && (
+                            <a
+                              href={genericUpiLink}
+                              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-bold transition-all"
+                            >
+                              <span>Other UPI Apps</span>
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {showGatewaySection && safeGatewayUrl && (
+                  <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div>
+                      <span className="text-xs font-bold text-indigo-950 block">Online Payment Gateway</span>
+                      <span className="text-[11px] text-indigo-800">
+                        Click the button to pay {formatCurrencyAmount(paymentConfig.amount, paymentConfig.currency || 'INR')} securely, then enter your Transaction ID below.
+                      </span>
+                    </div>
+                    <a
+                      href={safeGatewayUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm shrink-0"
+                    >
+                      <span>Pay Now</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                )}
+
+                {/* Verification Proof Inputs */}
+                <div className="space-y-4 pt-2 border-t border-slate-200/80">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-800 uppercase tracking-wide">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                    <span>Enter Payment Confirmation Proof</span>
+                  </div>
+
+                  {paymentConfig.requireTransactionId !== false && (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        UPI / Google Pay Transaction ID or UTR Number <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={paymentTxnId}
+                        onChange={(e) => {
+                          setPaymentTxnId(e.target.value);
+                          if (submissionError) setSubmissionError(null);
+                        }}
+                        placeholder="e.g. 435123456789 (12-digit UTR / UPI Ref ID)"
+                        className="w-full px-4 py-2.5 text-sm bg-white border border-slate-200 rounded-xl text-slate-900 font-mono placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
+                      />
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Found in Google Pay → Transaction Details → &quot;UPI transaction ID&quot;.
+                      </p>
+                    </div>
+                  )}
+
+                  {paymentConfig.requireScreenshot && (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Upload Payment Screenshot <span className="text-rose-500">*</span>
+                      </label>
+                      {paymentScreenshot ? (
+                        <div className="flex items-center gap-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                          <img
+                            src={paymentScreenshot}
+                            alt="Payment screenshot"
+                            className="w-16 h-16 object-cover rounded-lg border border-emerald-300"
+                          />
+                          <div className="flex-1 text-xs">
+                            <span className="font-bold text-emerald-900 block">Screenshot attached</span>
+                            {paymentScreenshotSizeKB && (
+                              <span className="text-emerald-700 text-[11px]">Optimized (~{paymentScreenshotSizeKB} KB)</span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPaymentScreenshot(null);
+                              setPaymentScreenshotSizeKB(null);
+                            }}
+                            className="p-1.5 rounded-lg bg-white text-rose-600 hover:bg-rose-50 border border-rose-200 cursor-pointer"
+                            title="Remove screenshot"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ) : (
+                        <label className="w-full flex flex-col items-center justify-center p-5 border-2 border-dashed border-slate-300 hover:border-emerald-500 bg-slate-50 hover:bg-emerald-50/30 rounded-2xl cursor-pointer transition-all">
+                          <UploadCloud className="w-6 h-6 text-slate-400 mb-1.5" />
+                          <span className="text-xs font-semibold text-slate-700">
+                            {isProcessingReceipt ? 'Compressing screenshot...' : 'Click to upload payment screenshot'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            disabled={isProcessingReceipt}
+                            onChange={handleReceiptUpload}
+                            className="hidden"
+                          />
+                        </label>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {submissionError && (
+                  <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-start gap-3">
+                    <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                    <div className="flex-1">
+                      <span className="font-bold block text-rose-950">Payment Verification Notice</span>
+                      <span>{submissionError}</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Gated Action Buttons */}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    onClick={() => {
+                      setIsPaymentStep(false);
+                      setSubmissionError(null);
+                    }}
+                    leftIcon={<ArrowLeft className="w-4 h-4" />}
+                  >
+                    Back to Form Details
+                  </Button>
+
+                  <Button
+                    type="submit"
+                    size="lg"
+                    variant="primary"
+                    disabled={!canSubmitAfterPayment || isSubmitting}
+                    isLoading={isSubmitting}
+                    rightIcon={<CheckCircle2 className="w-4 h-4" />}
+                    style={canSubmitAfterPayment ? { backgroundColor: accentColor } : undefined}
+                  >
+                    {canSubmitAfterPayment ? 'Verify Payment & Submit Registration' : 'Complete Payment Proof to Submit'}
+                  </Button>
+                </div>
+              </div>
+            </form>
+          );
+        })() : (
         <form id="form-questions-container" onSubmit={handleSubmit} className="space-y-4 scroll-mt-6">
           {(isStepByStep ? currentSection.fields : fields).map((field) => {
             // Evaluate conditional visibility reactive to formValues
@@ -1348,6 +1779,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                   error={errors[field.field_key]}
                   accentColor={accentColor}
                   formId={form.id}
+                  optionCounts={slotCounts[field.field_key]}
                 />
               </div>
             );
@@ -1421,7 +1853,9 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                   className="flex-1 sm:flex-initial sm:w-auto"
                   style={{ backgroundColor: accentColor }}
                 >
-                  Submit Registration
+                  {paymentConfig?.enabled
+                    ? `Proceed to Payment (${formatCurrencyAmount(paymentConfig.amount, paymentConfig.currency || 'INR')})`
+                    : 'Submit Registration'}
                 </Button>
               )}
             </div>
@@ -1432,6 +1866,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
             </div>
           </div>
         </form>
+        )}
 
         {/* Footer branding */}
         <div className={`text-center text-xs py-4 ${atmosphere.footerText}`}>

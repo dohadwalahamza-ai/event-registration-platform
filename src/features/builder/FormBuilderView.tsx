@@ -4,6 +4,7 @@ import { FieldPalette } from './FieldPalette';
 import { FormCanvas } from './FormCanvas';
 import { FieldConfigPanel } from './FieldConfigPanel';
 import { BrandingSettingsModal } from './BrandingSettingsModal';
+import { PaymentSettingsModal } from './PaymentSettingsModal';
 import { PublishShareModal } from './PublishShareModal';
 import { FIELD_DEFINITIONS } from './fieldRegistry';
 import { PublicRegistrationPage } from '../public-registration/PublicRegistrationPage';
@@ -23,6 +24,7 @@ import {
   ExternalLink,
   Loader2,
   Layers,
+  IndianRupee,
 } from 'lucide-react';
 import { getFormSections } from '../conditional-logic/evaluator';
 import { Button } from '../../generic-ui/components/Button';
@@ -53,6 +55,7 @@ export const FormBuilderView: React.FC<FormBuilderViewProps> = ({
   );
   const [isPreviewMode, setIsPreviewMode] = useState(false);
   const [isBrandingOpen, setIsBrandingOpen] = useState(false);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -177,11 +180,17 @@ export const FormBuilderView: React.FC<FormBuilderViewProps> = ({
       required: !['section_heading', 'info_text', 'website_url'].includes(type),
       sort_order: count,
       options: def?.hasOptions
-        ? [
-            { id: 'opt-1', label: 'Option 1', value: 'Option 1' },
-            { id: 'opt-2', label: 'Option 2', value: 'Option 2' },
-          ]
+        ? type === 'time_range'
+          ? [
+              { id: 'opt-1', label: '07:00 AM - 08:00 AM', value: '07:00 AM - 08:00 AM', capacity: 5 },
+              { id: 'opt-2', label: '08:00 AM - 09:00 AM', value: '08:00 AM - 09:00 AM', capacity: 5 },
+            ]
+          : [
+              { id: 'opt-1', label: 'Option 1', value: 'Option 1' },
+              { id: 'opt-2', label: 'Option 2', value: 'Option 2' },
+            ]
         : undefined,
+      configuration: type === 'time_range' ? { timeRangeMode: 'slots' } : undefined,
     };
 
     const isSection = type === 'section_heading';
@@ -431,6 +440,23 @@ export const FormBuilderView: React.FC<FormBuilderViewProps> = ({
             </button>
           )}
 
+          {/* Event Payment & QR Settings */}
+          <Button
+            size="sm"
+            variant={form.theme_config?.payment?.enabled ? 'primary' : 'outline'}
+            onClick={() => setIsPaymentModalOpen(true)}
+            leftIcon={<IndianRupee className={`w-3.5 h-3.5 ${form.theme_config?.payment?.enabled ? 'text-white' : 'text-emerald-600'}`} />}
+            title="Configure event fee, Google Pay / UPI QR code, and payment verification gate"
+            className={form.theme_config?.payment?.enabled ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white' : ''}
+          >
+            <span className="hidden xl:inline">
+              {form.theme_config?.payment?.enabled
+                ? `Payment (${form.theme_config.payment.currency === 'INR' ? '₹' : form.theme_config.payment.currency || '₹'}${form.theme_config.payment.amount})`
+                : 'Payment'}
+            </span>
+            <span className="xl:hidden">Pay</span>
+          </Button>
+
           {/* Event Branding & Theme */}
           <Button
             size="sm"
@@ -664,6 +690,28 @@ export const FormBuilderView: React.FC<FormBuilderViewProps> = ({
           setForm(updated);
           await executePersist(updated, true);
           success('Settings Saved', 'Event details, branding, and theme background have been saved.');
+        }}
+      />
+
+      {/* Payment & Google Pay Settings Modal */}
+      <PaymentSettingsModal
+        isOpen={isPaymentModalOpen}
+        onClose={() => setIsPaymentModalOpen(false)}
+        form={form}
+        onSave={async (updated) => {
+          if (autosaveTimeoutRef.current) {
+            clearTimeout(autosaveTimeoutRef.current);
+          }
+          latestFormRef.current = updated;
+          lastSavedJsonRef.current = JSON.stringify(updated);
+          setForm(updated);
+          await executePersist(updated, true);
+          success(
+            updated.theme_config?.payment?.enabled ? 'Payment Gate Enabled' : 'Payment Settings Saved',
+            updated.theme_config?.payment?.enabled
+              ? 'Attendees must complete payment before submitting.'
+              : 'Payment step disabled for this form.'
+          );
         }}
       />
 

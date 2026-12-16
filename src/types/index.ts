@@ -9,6 +9,7 @@ export type FormFieldType =
   | 'dropdown'
   | 'date'
   | 'time'
+  | 'time_range'
   | 'datetime'
   | 'file_upload'
   | 'photo_upload'
@@ -26,6 +27,7 @@ export interface FieldOption {
   value: string;
   destination_section_id?: string;
   is_other?: boolean;
+  capacity?: number;
 }
 
 export type ConditionalOperator =
@@ -92,6 +94,21 @@ export type FormBackgroundStyle =
   | 'soft_minimal'
   | 'accent_glow';
 
+export interface PaymentConfig {
+  enabled: boolean;
+  amount: number;
+  currency?: string;
+  method: 'upi_qr' | 'gateway_link' | 'both';
+  upiId?: string;
+  payeeName?: string;
+  qrCodeUrl?: string;
+  gatewayUrl?: string;
+  instructions?: string;
+  requireTransactionId?: boolean;
+  requireScreenshot?: boolean;
+  preventDuplicateTxnId?: boolean;
+}
+
 export interface FormThemeConfig {
   accentColor: string;
   headerStyle: 'banner' | 'card' | 'minimal';
@@ -102,6 +119,7 @@ export interface FormThemeConfig {
   borderRadius: 'sm' | 'md' | 'lg' | 'xl';
   presentationMode?: 'all_at_once' | 'step_by_step';
   section_routes?: Record<string, { next_section_id?: string; conditional_rules?: ConditionalRuleGroup }>;
+  payment?: PaymentConfig;
 }
 
 export interface FormSection {

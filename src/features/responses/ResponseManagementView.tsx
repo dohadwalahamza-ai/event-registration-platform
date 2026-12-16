@@ -371,6 +371,12 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
       (f) => !['section_heading', 'info_text'].includes(f.field_type)
     );
 
+    const hasPaymentCols =
+      Boolean(currentFilteredForm?.theme_config?.payment?.enabled) ||
+      sortedSubmissions.some(
+        (s) => s.submission_data?._payment_txn_id || s.submission_data?._payment_status
+      );
+
     const headers = [
       'Event Name',
       'Submitted At',
@@ -379,6 +385,7 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
       'Email Address',
       'Phone / WhatsApp',
       ...dataFields.map((f) => f.label.replace(/"/g, '""')),
+      ...(hasPaymentCols ? ['Payment Status', 'Payment Amount', 'Transaction / UTR ID'] : []),
       'Admin Notes / Remarks',
     ];
 
@@ -441,6 +448,17 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
 
           return `"${strVal.replace(/"/g, '""')}"`;
         }),
+        ...(hasPaymentCols
+          ? [
+              `"${String(sub.submission_data?._payment_status || '').replace(/"/g, '""')}"`,
+              `"${
+                sub.submission_data?._payment_amount !== undefined
+                  ? `${sub.submission_data?._payment_currency || 'INR'} ${sub.submission_data._payment_amount}`
+                  : ''
+              }"`,
+              `"${String(sub.submission_data?._payment_txn_id || '').replace(/"/g, '""')}"`,
+            ]
+          : []),
         `"${adminNote.replace(/"/g, '""')}"`,
       ];
       return row.join(',');
@@ -510,8 +528,9 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
       }
     }
 
-    // 3. Fallback: only genuine data:image or image URLs across all submission fields
-    for (const val of Object.values(data)) {
+    // 3. Fallback: only genuine data:image or image URLs across non-internal submission fields
+    for (const [key, val] of Object.entries(data)) {
+      if (key.startsWith('_')) continue;
       if (isImageDataOrUrl(val)) {
         return val as string;
       }
@@ -1330,11 +1349,31 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
                                 #{data.jersey_number} (Size: {data.jersey_size || 'Std'})
                               </span>
                             )}
+                            {data._payment_txn_id && (
+                              <span
+                                className={`mr-2 inline-flex items-center px-1.5 py-0.5 rounded font-bold text-[10px] ${
+                                  data._payment_status === 'verified'
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    : data._payment_status === 'rejected'
+                                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                    : 'bg-amber-50 text-amber-800 border border-amber-200'
+                                }`}
+                              >
+                                {data._payment_amount ? `${data._payment_currency || 'INR'} ${data._payment_amount} • ` : ''}
+                                {data._payment_status === 'verified'
+                                  ? 'Paid ✓'
+                                  : data._payment_status === 'rejected'
+                                  ? 'Rejected'
+                                  : 'Verify Txn'}
+                              </span>
+                            )}
                             {Object.entries(data)
                               .filter(
                                 ([k, v]) =>
+                                  !k.startsWith('_') &&
                                   !['full_name', 'name', 'email', 'passport_photo', 'photo', 'whatsapp_number', 'phone_number'].includes(k) &&
-                                  typeof v !== 'object'
+                                  typeof v !== 'object' &&
+                                  !(typeof v === 'string' && v.startsWith('data:image/'))
                               )
                               .slice(0, 2)
                               .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`)
@@ -1792,11 +1831,139 @@ export const ResponseManagementView: React.FC<ResponseManagementViewProps> = ({
                     </div>
                   )}
 
+                  {/* Payment Verification Summary Card (when payment proof was collected) */}
+                  {(() => {
+                    const pData = selectedSubmission.submission_data || {};
+                    const hasPayment =
+                      pData._payment_txn_id ||
+                      pData._payment_screenshot ||
+                      pData._payment_status ||
+                      pData._payment_amount !== undefined;
+                    if (!hasPayment) return null;
+
+                    const pStatus = pData._payment_status || 'pending_verification';
+                    const pAmount = pData._payment_amount;
+                    const pCurrency = pData._payment_currency || 'INR';
+
+                    const handlePaymentStatusUpdate = async (nextStatus: 'verified' | 'rejected') => {
+                      try {
+                        await StorageService.updateSubmissionPaymentStatus(selectedSubmission.id, nextStatus);
+                        const updatedSub: Submission = {
+                          ...selectedSubmission,
+                          submission_data: {
+                            ...(selectedSubmission.submission_data || {}),
+                            _payment_status: nextStatus,
+                          },
+                        };
+                        setSelectedSubmission(updatedSub);
+                        if (allSubmissions) {
+                          const idx = allSubmissions.findIndex((s) => s.id === selectedSubmission.id);
+                          if (idx >= 0) allSubmissions[idx] = updatedSub;
+                        }
+                        if (initialSubmissions) {
+                          const idx = initialSubmissions.findIndex((s) => s.id === selectedSubmission.id);
+                          if (idx >= 0) initialSubmissions[idx] = updatedSub;
+                        }
+                        success(
+                          nextStatus === 'verified' ? 'Payment Verified' : 'Payment Rejected',
+                          `Payment status updated to ${nextStatus}.`
+                        );
+                      } catch {
+                        error('Error', 'Could not update payment status.');
+                      }
+                    };
+
+                    return (
+                      <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                            <span className="text-xs font-bold text-emerald-950 uppercase tracking-wide">
+                              Payment Details {pAmount !== undefined ? `(${pCurrency === 'INR' ? '₹' : `${pCurrency} `}${pAmount})` : ''}
+                            </span>
+                          </div>
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                              pStatus === 'verified'
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : pStatus === 'rejected'
+                                ? 'bg-rose-600 text-white border-rose-600'
+                                : 'bg-amber-100 text-amber-900 border-amber-300'
+                            }`}
+                          >
+                            {pStatus === 'verified'
+                              ? 'Payment Verified'
+                              : pStatus === 'rejected'
+                              ? 'Payment Rejected'
+                              : 'Pending Verification'}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-emerald-200/80 text-xs">
+                          <div className="space-y-1">
+                            {pData._payment_txn_id && (
+                              <div>
+                                <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                                  Transaction / UTR Reference ID
+                                </span>
+                                <span className="font-mono font-bold text-slate-900 select-all">
+                                  {pData._payment_txn_id}
+                                </span>
+                              </div>
+                            )}
+                            {pData._payment_screenshot && (
+                              <div className="flex items-center gap-2.5 pt-1">
+                                <img
+                                  src={pData._payment_screenshot}
+                                  alt="Payment proof"
+                                  onClick={() => setLightboxPhotoUrl(pData._payment_screenshot)}
+                                  className="w-12 h-12 rounded-lg object-cover border border-slate-200 cursor-pointer hover:opacity-80"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setLightboxPhotoUrl(pData._payment_screenshot)}
+                                  className="text-xs font-bold text-indigo-600 hover:underline cursor-pointer"
+                                >
+                                  View Payment Screenshot
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {pStatus !== 'verified' && (
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                onClick={() => handlePaymentStatusUpdate('verified')}
+                                leftIcon={<Check className="w-3.5 h-3.5" />}
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                              >
+                                Verify Payment
+                              </Button>
+                            )}
+                            {pStatus !== 'rejected' && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handlePaymentStatusUpdate('rejected')}
+                                className="text-rose-600 border-rose-200 hover:bg-rose-50"
+                              >
+                                Reject
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* Any extra submitted data not in form fields */}
                   {(() => {
                     const knownKeys = new Set(formFields.map((f) => f.field_key));
                     const extraEntries = Object.entries(selectedSubmission.submission_data || {}).filter(
                       ([k, v]) =>
+                        !k.startsWith('_') &&
                         !knownKeys.has(k) &&
                         !['applicant_name', 'applicant_email', 'applicant_phone'].includes(k) &&
                         v !== undefined &&

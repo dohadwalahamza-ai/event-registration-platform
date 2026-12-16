@@ -20,6 +20,7 @@ import {
   compressImage,
   compressPhotoForIdentification,
 } from '../../utils/imageCompressor';
+import { DatePickerInput } from '../../generic-ui/components/DatePickerInput';
 
 interface FieldRendererProps {
   field: FormField;
@@ -29,6 +30,7 @@ interface FieldRendererProps {
   disabled?: boolean;
   accentColor?: string;
   formId?: string;
+  optionCounts?: Record<string, number>;
 }
 
 const isOtherOption = (opt?: any): boolean => {
@@ -46,7 +48,40 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
   disabled = false,
   accentColor = '#4f46e5',
   formId,
+  optionCounts,
 }) => {
+  const getRemainingSpots = (opt: any): number | null => {
+    if (!opt?.capacity || opt.capacity <= 0) return null;
+    const used = optionCounts?.[String(opt.value ?? opt.label ?? '')] ?? 0;
+    return Math.max(0, opt.capacity - used);
+  };
+
+  // On live forms (!disabled), automatically remove options whose capacity is full
+  const visibleOptions = (field.options || []).filter((opt) => {
+    if (disabled) return true;
+    const rem = getRemainingSpots(opt);
+    return rem === null || rem > 0;
+  });
+
+  const formatTime12h = (hhmm: string) => {
+    const [hStr, mStr] = (hhmm || '').split(':');
+    if (!hStr || !mStr) return '';
+    const h = Number(hStr);
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${String(h12).padStart(2, '0')}:${mStr} ${suffix}`;
+  };
+
+  const parseTime12hTo24h = (label: string): string => {
+    const m = (label || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+    if (!m) return '';
+    let h = Number(m[1]);
+    const min = m[2];
+    const ap = m[3].toUpperCase();
+    if (ap === 'PM' && h < 12) h += 12;
+    if (ap === 'AM' && h === 12) h = 0;
+    return `${String(h).padStart(2, '0')}:${min}`;
+  };
   const [photoPreview, setPhotoPreview] = useState<string | null>(
     typeof value === 'string' && (value.startsWith('http') || value.startsWith('data:image'))
       ? value
@@ -299,16 +334,14 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
           />
         )}
 
-        {/* Date Picker */}
+        {/* Date Picker with Quick Year & Month Jump */}
         {field.field_type === 'date' && (
-          <input
-            type="date"
-            value={value || ''}
+          <DatePickerInput
+            value={typeof value === 'string' ? value : ''}
             disabled={disabled}
-            onChange={(e) => onChange?.(e.target.value)}
-            className={`w-full px-4 py-2.5 text-sm bg-white border rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
-              error ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
-            }`}
+            error={error}
+            placeholder={field.placeholder || 'YYYY-MM-DD'}
+            onChange={(val) => onChange?.(val)}
           />
         )}
 
@@ -324,6 +357,91 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
             }`}
           />
         )}
+
+        {/* Time Range Picker / Capacity-Limited Time Slots */}
+        {field.field_type === 'time_range' && (() => {
+          const isCustomMode = field.configuration?.timeRangeMode === 'custom';
+          if (isCustomMode) {
+            const parts = typeof value === 'string' ? value.split(' - ') : [];
+            const start24 = parts[0] ? parseTime12hTo24h(parts[0]) : '';
+            const end24 = parts[1] ? parseTime12hTo24h(parts[1]) : '';
+
+            const updateRange = (s24: string, e24: string) => {
+              if (!s24 && !e24) {
+                onChange?.('');
+                return;
+              }
+              const sLabel = s24 ? formatTime12h(s24) : '';
+              const eLabel = e24 ? formatTime12h(e24) : '';
+              onChange?.(`${sLabel} - ${eLabel}`);
+            };
+
+            return (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">From Time</label>
+                  <input
+                    type="time"
+                    value={start24}
+                    disabled={disabled}
+                    onChange={(e) => updateRange(e.target.value, end24)}
+                    className={`w-full px-4 py-2.5 text-sm bg-white border rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
+                      error ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
+                    }`}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-500 mb-1">To Time</label>
+                  <input
+                    type="time"
+                    value={end24}
+                    disabled={disabled}
+                    onChange={(e) => updateRange(start24, e.target.value)}
+                    className={`w-full px-4 py-2.5 text-sm bg-white border rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
+                      error ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
+                    }`}
+                  />
+                </div>
+              </div>
+            );
+          }
+
+          if (!disabled && visibleOptions.length === 0) {
+            return (
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>All time slots have reached full capacity.</span>
+              </div>
+            );
+          }
+
+          return (
+            <select
+              value={value || ''}
+              disabled={disabled}
+              onChange={(e) => onChange?.(e.target.value)}
+              className={`w-full px-4 py-2.5 text-sm bg-white border rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
+                error ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
+              }`}
+            >
+              <option value="">-- Choose a time slot --</option>
+              {visibleOptions.map((opt) => {
+                const rem = getRemainingSpots(opt);
+                const capText =
+                  disabled && opt.capacity
+                    ? ` (Max ${opt.capacity})`
+                    : rem !== null
+                    ? ` (${rem} ${rem === 1 ? 'spot' : 'spots'} left)`
+                    : '';
+                return (
+                  <option key={opt.id} value={opt.value}>
+                    {opt.label}{capText}
+                  </option>
+                );
+              })}
+            </select>
+          );
+        })()}
 
         {/* Datetime Picker */}
         {field.field_type === 'datetime' && (
@@ -341,7 +459,13 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
         {/* Radio options */}
         {field.field_type === 'radio' && (
           <div className="space-y-2">
-            {(field.options || []).map((opt) => {
+            {!disabled && visibleOptions.length === 0 && (field.options || []).length > 0 && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">
+                All options for this question are currently full.
+              </div>
+            )}
+            {visibleOptions.map((opt) => {
+              const rem = getRemainingSpots(opt);
               const isOther = isOtherOption(opt);
               const isSelected = isOther
                 ? Boolean(
@@ -386,7 +510,16 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
                       }}
                       className="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
                     />
-                    <span>{opt.label}</span>
+                    <span className="flex-1">{opt.label}</span>
+                    {(disabled && opt.capacity) ? (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        Max {opt.capacity}
+                      </span>
+                    ) : rem !== null ? (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        {rem} {rem === 1 ? 'left' : 'left'}
+                      </span>
+                    ) : null}
                   </label>
 
                   {/* Manual input box for Other option */}
@@ -417,7 +550,8 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
         {/* Checkbox (Multi-select) */}
         {field.field_type === 'checkbox' && (
           <div className="space-y-2">
-            {(field.options || []).map((opt) => {
+            {visibleOptions.map((opt) => {
+              const rem = getRemainingSpots(opt);
               const currentList = Array.isArray(value) ? value : [];
               const isOther = isOtherOption(opt);
 
@@ -495,7 +629,16 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
                       }}
                       className="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500"
                     />
-                    <span>{opt.label}</span>
+                    <span className="flex-1">{opt.label}</span>
+                    {(disabled && opt.capacity) ? (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        Max {opt.capacity}
+                      </span>
+                    ) : rem !== null ? (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        {rem} left
+                      </span>
+                    ) : null}
                   </label>
 
                   {/* Manual input box for Other checkbox */}
@@ -526,7 +669,7 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
 
         {/* Dropdown */}
         {field.field_type === 'dropdown' && (() => {
-          const otherOpt = (field.options || []).find((opt) => isOtherOption(opt));
+          const otherOpt = visibleOptions.find((opt) => isOtherOption(opt));
           const isOtherSelected = Boolean(
             otherOpt &&
               (value === otherOpt.value ||
@@ -548,28 +691,44 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
 
           return (
             <div className="space-y-2">
-              <select
-                value={selectValue}
-                disabled={disabled}
-                onChange={(e) => {
-                  const selectedVal = e.target.value;
-                  if (otherOpt && selectedVal === otherOpt.value) {
-                    onChange?.(otherCustomText.trim() ? `Other: ${otherCustomText.trim()}` : 'Other');
-                  } else {
-                    onChange?.(selectedVal);
-                  }
-                }}
-                className={`w-full px-4 py-2.5 text-sm bg-white border rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
-                  error ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
-                }`}
-              >
-                <option value="">-- Choose an option --</option>
-                {(field.options || []).map((opt) => (
-                  <option key={opt.id} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              {!disabled && visibleOptions.length === 0 && (field.options || []).length > 0 ? (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>All options / timing slots have reached full capacity.</span>
+                </div>
+              ) : (
+                <select
+                  value={selectValue}
+                  disabled={disabled}
+                  onChange={(e) => {
+                    const selectedVal = e.target.value;
+                    if (otherOpt && selectedVal === otherOpt.value) {
+                      onChange?.(otherCustomText.trim() ? `Other: ${otherCustomText.trim()}` : 'Other');
+                    } else {
+                      onChange?.(selectedVal);
+                    }
+                  }}
+                  className={`w-full px-4 py-2.5 text-sm bg-white border rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
+                    error ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
+                  }`}
+                >
+                  <option value="">-- Choose an option --</option>
+                  {visibleOptions.map((opt) => {
+                    const rem = getRemainingSpots(opt);
+                    const capText =
+                      disabled && opt.capacity
+                        ? ` (Max ${opt.capacity})`
+                        : rem !== null
+                        ? ` (${rem} left)`
+                        : '';
+                    return (
+                      <option key={opt.id} value={opt.value}>
+                        {opt.label}{capText}
+                      </option>
+                    );
+                  })}
+                </select>
+              )}
 
               {/* Manual input box for Dropdown Other option */}
               {isOtherSelected && (
