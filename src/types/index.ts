@@ -108,6 +108,7 @@ export interface PaymentConfig {
   requireTransactionId?: boolean;
   requireScreenshot?: boolean;
   preventDuplicateTxnId?: boolean;
+  enableAppDeepLink?: boolean;
 }
 
 export interface FormThemeConfig {

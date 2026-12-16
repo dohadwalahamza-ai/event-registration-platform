@@ -16,7 +16,6 @@ import {
   UploadCloud,
   X,
   ShieldCheck,
-  Smartphone,
   ExternalLink,
   AlertCircle,
   Check,
@@ -43,6 +42,7 @@ const DEFAULT_PAYMENT: PaymentConfig = {
   requireTransactionId: true,
   requireScreenshot: false,
   preventDuplicateTxnId: true,
+  enableAppDeepLink: false,
 };
 
 export const PaymentSettingsModal: React.FC<PaymentSettingsModalProps> = ({
@@ -73,6 +73,9 @@ export const PaymentSettingsModal: React.FC<PaymentSettingsModalProps> = ({
   const [preventDuplicateTxnId, setPreventDuplicateTxnId] = useState<boolean>(
     initialPayment.preventDuplicateTxnId !== false
   );
+  const [enableAppDeepLink, setEnableAppDeepLink] = useState<boolean>(
+    Boolean(initialPayment.enableAppDeepLink)
+  );
   const [autoQrPreview, setAutoQrPreview] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -91,6 +94,7 @@ export const PaymentSettingsModal: React.FC<PaymentSettingsModalProps> = ({
     setRequireTransactionId(saved.requireTransactionId !== false);
     setRequireScreenshot(Boolean(saved.requireScreenshot));
     setPreventDuplicateTxnId(saved.preventDuplicateTxnId !== false);
+    setEnableAppDeepLink(Boolean(saved.enableAppDeepLink));
     setErrorMsg(null);
   }, [isOpen, form]);
 
@@ -193,6 +197,7 @@ export const PaymentSettingsModal: React.FC<PaymentSettingsModalProps> = ({
       requireTransactionId,
       requireScreenshot,
       preventDuplicateTxnId,
+      enableAppDeepLink,
     };
 
     onSave({
@@ -305,9 +310,9 @@ export const PaymentSettingsModal: React.FC<PaymentSettingsModalProps> = ({
                 {[
                   {
                     id: 'upi_qr' as const,
-                    title: 'Google Pay / UPI & QR',
-                    desc: 'One-tap GPay app button + QR Code (0% fees)',
-                    icon: Smartphone,
+                    title: 'Google Pay / UPI QR (0% Fee)',
+                    desc: 'Auto QR Code + Save QR to Gallery + Copy UPI ID',
+                    icon: QrCode,
                   },
                   {
                     id: 'gateway_link' as const,
@@ -367,7 +372,7 @@ export const PaymentSettingsModal: React.FC<PaymentSettingsModalProps> = ({
                       className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600"
                     />
                     <p className="text-[10px] text-slate-500 mt-1">
-                      Enables one-tap <strong>Pay with Google Pay</strong> button on mobile + auto QR with exact ₹{amount || 0}.
+                      Generates a scannable QR code with exact ₹{amount || 0} for 0% fee transfers via Google Pay / PhonePe / Paytm.
                     </p>
                   </div>
 
@@ -431,6 +436,24 @@ export const PaymentSettingsModal: React.FC<PaymentSettingsModalProps> = ({
                     </div>
                   )}
                 </div>
+
+                {/* Optional Direct App Redirect Toggle (Merchant VPAs only) */}
+                <label className="flex items-start justify-between gap-3 cursor-pointer p-3 bg-white rounded-xl border border-slate-200">
+                  <div>
+                    <span className="font-semibold text-slate-800 block">
+                      Enable Direct &quot;Pay with Google Pay&quot; App Redirect Button (Merchant UPI IDs only)
+                    </span>
+                    <span className="text-[10px] text-slate-500 leading-relaxed block mt-0.5">
+                      Keep OFF for personal UPI IDs (like @okicici, @oksbi) — banks block browser app links to personal IDs. Keeping this off shows the smooth QR + Save to Gallery + Copy UPI ID flow instead.
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={enableAppDeepLink}
+                    onChange={(e) => setEnableAppDeepLink(e.target.checked)}
+                    className="w-4 h-4 text-indigo-600 rounded mt-0.5 shrink-0"
+                  />
+                </label>
               </div>
             )}
 

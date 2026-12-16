@@ -1697,32 +1697,32 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                   </div>
                 </div>
 
-                {/* Google Pay / UPI QR & Gateway Buttons */}
+                {/* Google Pay / UPI QR & Gallery / Copy UPI Flow */}
                 {showUpiSection && (
                   <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col md:flex-row items-center gap-5 sm:gap-6">
                     {qrDisplaySrc && (
-                      <div className="p-3 bg-white rounded-2xl border border-slate-200 shadow-sm text-center shrink-0 w-full max-w-[220px] md:w-auto">
+                      <div className="p-3.5 bg-white rounded-2xl border border-slate-200 shadow-sm text-center shrink-0 w-full max-w-[230px] md:w-auto">
                         <img
                           src={qrDisplaySrc}
                           alt="Payment QR Code"
-                          className="w-40 h-40 sm:w-44 sm:h-44 object-contain mx-auto rounded-xl"
+                          className="w-44 h-44 object-contain mx-auto rounded-xl"
                         />
-                        <span className="mt-2 inline-flex items-center justify-center gap-1 text-[11px] font-bold text-slate-600">
+                        <span className="mt-2 inline-flex items-center justify-center gap-1 text-[11px] font-bold text-slate-700">
                           <QrCode className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                          <span>Scan with Google Pay / Any UPI App</span>
+                          <span>Scan with GPay / PhonePe / Paytm</span>
                         </span>
                         <a
                           href={qrDisplaySrc}
                           download={`${(form.slug || form.title || 'event').replace(/[^a-zA-Z0-9-_]/g, '_')}-payment-qr.png`}
-                          className="mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold transition-colors"
+                          className="mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition-colors"
                         >
-                          <Download className="w-3.5 h-3.5 text-indigo-600" />
-                          <span>Save QR Code</span>
+                          <Download className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>Save QR to Gallery</span>
                         </a>
                       </div>
                     )}
 
-                    <div className="flex-1 w-full min-w-0 space-y-3 text-center md:text-left">
+                    <div className="flex-1 w-full min-w-0 space-y-3.5 text-center md:text-left">
                       {paymentConfig.payeeName && (
                         <div>
                           <span className="text-[10px] font-bold uppercase text-slate-400 block">Pay To</span>
@@ -1731,26 +1731,47 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                       )}
 
                       {paymentConfig.upiId && (
-                        <div className="flex items-center justify-center md:justify-start gap-2 flex-wrap">
-                          <span className="text-xs font-mono font-bold text-slate-800 bg-white px-3 py-2 rounded-xl border border-slate-200 break-all max-w-full">
-                            {paymentConfig.upiId}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(paymentConfig.upiId || '');
-                              setCopiedUpi(true);
-                              setTimeout(() => setCopiedUpi(false), 2000);
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl cursor-pointer min-h-[36px]"
-                          >
-                            {copiedUpi ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                            <span>{copiedUpi ? 'Copied' : 'Copy UPI ID'}</span>
-                          </button>
+                        <div className="space-y-1">
+                          <span className="text-[10px] font-bold uppercase text-slate-400 block">UPI ID</span>
+                          <div className="flex items-center justify-center md:justify-start gap-2 flex-wrap">
+                            <span className="text-xs font-mono font-bold text-slate-800 bg-white px-3 py-2 rounded-xl border border-slate-200 break-all max-w-full">
+                              {paymentConfig.upiId}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(paymentConfig.upiId || '');
+                                setCopiedUpi(true);
+                                setTimeout(() => setCopiedUpi(false), 2000);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-xl cursor-pointer min-h-[36px]"
+                            >
+                              {copiedUpi ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                              <span>{copiedUpi ? 'Copied' : 'Copy UPI ID'}</span>
+                            </button>
+                          </div>
                         </div>
                       )}
 
-                      {gpayLaunch && (
+                      {/* Clear Single-Phone Payment Instructions (Avoids bank intent blocks) */}
+                      <div className="p-3 rounded-xl bg-white border border-slate-200/90 text-left space-y-1.5">
+                        <span className="text-[11px] font-bold text-slate-800 block">
+                          How to pay on this phone:
+                        </span>
+                        <ol className="text-[11px] text-slate-600 space-y-1 list-decimal list-inside leading-relaxed">
+                          <li>
+                            Tap <strong className="text-slate-900">Save QR to Gallery</strong> (or copy the UPI ID above).
+                          </li>
+                          <li>
+                            Open <strong className="text-slate-900">Google Pay / PhonePe / Paytm</strong> and tap <strong className="text-slate-900">Scan any QR</strong> → select the saved QR from <strong className="text-slate-900">Gallery</strong>.
+                          </li>
+                          <li>
+                            Complete payment of <strong className="text-emerald-700">{formatCurrencyAmount(paymentConfig.amount, paymentConfig.currency || 'INR')}</strong> and enter the 12-digit UPI Ref / UTR below.
+                          </li>
+                        </ol>
+                      </div>
+
+                      {paymentConfig.enableAppDeepLink && gpayLaunch && (
                         <div className="space-y-2.5 pt-1">
                           <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center md:justify-start gap-2.5">
                             <a
