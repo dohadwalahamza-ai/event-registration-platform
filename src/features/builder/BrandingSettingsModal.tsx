@@ -16,7 +16,7 @@ import {
 
 import { parseThemeConfig } from '../../services/storage';
 import { RichTextEditor } from '../../generic-ui/components/RichTextEditor';
-import { compressBannerImage } from '../../utils/imageCompressor';
+import { compressBannerImage, compressBackgroundImage } from '../../utils/imageCompressor';
 
 interface BrandingSettingsModalProps {
   isOpen: boolean;
@@ -64,6 +64,9 @@ export const BrandingSettingsModal: React.FC<BrandingSettingsModalProps> = ({
   const [customBackgroundColor, setCustomBackgroundColor] = useState<string>(
     parseThemeConfig(form.theme_config).customBackgroundColor || '#0f172a'
   );
+  const [customBackgroundImage, setCustomBackgroundImage] = useState<string>(
+    parseThemeConfig(form.theme_config).customBackgroundImage || ''
+  );
   const hasSections = (form.fields || []).some((f) => f.field_type === 'section_heading');
   const [presentationMode, setPresentationMode] = useState<'all_at_once' | 'step_by_step'>(
     form.presentation_mode || (hasSections ? 'step_by_step' : 'all_at_once')
@@ -89,6 +92,7 @@ export const BrandingSettingsModal: React.FC<BrandingSettingsModalProps> = ({
       const parsedTheme = parseThemeConfig(form.theme_config);
       setThemeConfig(parsedTheme);
       setCustomBackgroundColor(parsedTheme.customBackgroundColor || '#0f172a');
+      setCustomBackgroundImage(parsedTheme.customBackgroundImage || '');
       const formHasSections = (form.fields || []).some((f) => f.field_type === 'section_heading');
       setPresentationMode(
         form.presentation_mode ||
@@ -200,12 +204,48 @@ export const BrandingSettingsModal: React.FC<BrandingSettingsModalProps> = ({
       stylePreview: 'bg-slate-200 border-slate-300',
     },
     {
+      id: 'custom_image',
+      name: 'Custom Background Image',
+      desc: 'Upload your own full-page background photo or paste an image URL',
+      stylePreview: 'bg-slate-900 border-indigo-400 text-white',
+    },
+    {
       id: 'accent_glow',
       name: 'Accent Glow (Default)',
       desc: 'Light background with subtle brand glow',
       stylePreview: 'bg-gradient-to-br from-indigo-50/80 via-slate-50 to-white border-indigo-200',
     },
   ];
+
+  const handleBackgroundImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressBackgroundImage(file);
+      setCustomBackgroundImage(compressed.dataUrl);
+      setThemeConfig((prev) => ({
+        ...prev,
+        backgroundStyle: 'custom_image',
+        themeMode: 'light',
+        customBackgroundImage: compressed.dataUrl,
+      }));
+    } catch {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const result = reader.result as string;
+        setCustomBackgroundImage(result);
+        setThemeConfig((prev) => ({
+          ...prev,
+          backgroundStyle: 'custom_image',
+          themeMode: 'light',
+          customBackgroundImage: result,
+        }));
+      };
+      reader.readAsDataURL(file);
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const handleImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -230,7 +270,9 @@ export const BrandingSettingsModal: React.FC<BrandingSettingsModalProps> = ({
       ...parsedCurrentTheme,
       ...themeConfig,
       customBackgroundColor,
+      customBackgroundImage: customBackgroundImage.trim(),
       presentationMode,
+      payment: parsedCurrentTheme.payment,
     };
 
     onSave({
@@ -274,11 +316,16 @@ export const BrandingSettingsModal: React.FC<BrandingSettingsModalProps> = ({
       <div className="space-y-6 text-sm">
         {/* Banner Cover Image */}
         <div>
-          <div className="flex items-center justify-between mb-2">
-            <label className="block text-xs font-bold text-slate-800 uppercase tracking-wide">
-              Event Cover Image / Banner
-            </label>
-            <span className="text-[11px] text-slate-500">Visible on public registration page</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div>
+              <label className="block text-xs font-bold text-slate-800 uppercase tracking-wide">
+                Event Cover Image / Banner
+              </label>
+              <span className="text-[11px] text-indigo-700 font-medium block mt-0.5">
+                Recommended size: <strong>1600 × 640 px</strong> (or <strong>1200 × 400 px</strong> landscape, 5:2 ratio) · Auto-compressed &le; 60 KB
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-500">Visible at top of registration page</span>
           </div>
 
           {coverImageUrl ? (
@@ -521,6 +568,32 @@ export const BrandingSettingsModal: React.FC<BrandingSettingsModalProps> = ({
               />
             </div>
           </div>
+
+          {/* Live Brand Accent Color Preview */}
+          <div className="mt-3 p-3 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-[11px] text-slate-600">
+              <span className="font-bold text-slate-800 block">Live Accent Preview</span>
+              <span>Applied to buttons, step badges, progress bars, selected choices &amp; focus highlights.</span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <span
+                className="px-2.5 py-1 rounded-full text-[11px] font-bold border"
+                style={{
+                  color: themeConfig.accentColor || '#4f46e5',
+                  backgroundColor: `${themeConfig.accentColor || '#4f46e5'}18`,
+                  borderColor: `${themeConfig.accentColor || '#4f46e5'}40`,
+                }}
+              >
+                Step 1 of 2
+              </span>
+              <span
+                className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white shadow-xs"
+                style={{ backgroundColor: themeConfig.accentColor || '#4f46e5' }}
+              >
+                Next / Submit →
+              </span>
+            </div>
+          </div>
         </div>
 
         {/* Background Theme Atmosphere Selection */}
@@ -634,6 +707,77 @@ export const BrandingSettingsModal: React.FC<BrandingSettingsModalProps> = ({
                     </button>
                   );
                 })}
+              </div>
+            </div>
+          )}
+
+          {/* Custom Full-Page Background Image Picker (Visible when 'custom_image' is selected) */}
+          {themeConfig.backgroundStyle === 'custom_image' && (
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 animate-fade-in">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold text-slate-800 block">
+                    Full-Page Background Image
+                  </span>
+                  <span className="text-[11px] text-indigo-700 font-medium">
+                    Recommended: <strong>1600 × 900 px</strong> (16:9 widescreen) · Auto-compressed &le; 85 KB
+                  </span>
+                </div>
+                {customBackgroundImage && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomBackgroundImage('');
+                      setThemeConfig((prev) => ({ ...prev, customBackgroundImage: '' }));
+                    }}
+                    className="text-xs font-semibold text-rose-600 hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    Remove Image
+                  </button>
+                )}
+              </div>
+
+              {customBackgroundImage && (
+                <div className="relative h-28 w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-900">
+                  <img
+                    src={customBackgroundImage}
+                    alt="Background preview"
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-slate-950/35 flex items-center justify-center">
+                    <span className="text-[11px] font-bold text-white bg-black/50 px-3 py-1 rounded-full backdrop-blur-sm">
+                      Background Image Active
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="flex items-center justify-center gap-2 p-2.5 border border-slate-200 hover:border-indigo-400 bg-white hover:bg-indigo-50/30 rounded-xl cursor-pointer transition-colors text-xs font-semibold text-slate-700">
+                  <UploadCloud className="w-4 h-4 text-indigo-600" />
+                  <span>{customBackgroundImage ? 'Replace Background Image' : 'Upload Background Image'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleBackgroundImageFile}
+                    className="hidden"
+                  />
+                </label>
+
+                <div className="flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden px-3 focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-600">
+                  <span className="text-[11px] text-slate-400 shrink-0 mr-1.5">URL:</span>
+                  <input
+                    type="url"
+                    value={customBackgroundImage}
+                    onChange={(e) => {
+                      setCustomBackgroundImage(e.target.value);
+                      setThemeConfig((prev) => ({ ...prev, customBackgroundImage: e.target.value }));
+                    }}
+                    placeholder="https://images.unsplash.com/..."
+                    className="w-full py-2 bg-transparent text-slate-800 text-xs focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
           )}

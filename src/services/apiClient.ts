@@ -20,9 +20,10 @@ async function fetchWithTimeout(url: string, options: RequestInit = {}): Promise
   }
 }
 
-export async function apiGetFormBySlug(slug: string): Promise<Form | null> {
+export async function apiGetFormBySlug(slug: string, fresh = false): Promise<Form | null> {
   try {
-    const res = await fetchWithTimeout(`/api/forms?slug=${encodeURIComponent(slug)}`);
+    const cacheBust = fresh ? `&_t=${Date.now()}` : '';
+    const res = await fetchWithTimeout(`/api/forms?slug=${encodeURIComponent(slug)}${cacheBust}`);
     if (!res.ok) return null;
     const data = await res.json();
     return data.form || null;

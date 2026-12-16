@@ -291,3 +291,19 @@ export async function compressPaymentScreenshot(file: File): Promise<Compression
     maxSizeBytes: 45 * 1024,
   });
 }
+
+/**
+ * Custom full-page background image optimizer: crisp 16:9 backdrop <= 85 KB.
+ */
+export async function compressBackgroundImage(file: File): Promise<CompressionResult> {
+  const isWebp = isWebpSupported();
+  const outputType = isWebp ? 'image/webp' : 'image/jpeg';
+
+  return compressImage(file, {
+    maxWidth: 1440,
+    maxHeight: 900,
+    quality: 0.74,
+    outputType,
+    maxSizeBytes: 85 * 1024,
+  });
+}

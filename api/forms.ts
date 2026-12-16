@@ -68,9 +68,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         form.fields = fieldsResult.rows;
 
-        // Peak optimization: Vercel Global Edge CDN caching
-        // s-maxage=60 caches at CDN edge closest to user; stale-while-revalidate=300 serves instantly during updates
-        res.setHeader('Cache-Control', 'public, max-age=15, s-maxage=60, stale-while-revalidate=300');
+        // Instant updates + ETag 304 validation so edited time slots, payment settings, and themes reflect immediately
+        res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=0, must-revalidate');
         return res.status(200).json({ form });
       }
 

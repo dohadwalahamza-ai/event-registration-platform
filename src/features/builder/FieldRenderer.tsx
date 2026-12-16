@@ -340,6 +340,7 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
             value={typeof value === 'string' ? value : ''}
             disabled={disabled}
             error={error}
+            accentColor={accentColor}
             placeholder={field.placeholder || 'YYYY-MM-DD'}
             onChange={(val) => onChange?.(val)}
           />
@@ -416,30 +417,47 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
           }
 
           return (
-            <select
-              value={value || ''}
-              disabled={disabled}
-              onChange={(e) => onChange?.(e.target.value)}
-              className={`w-full px-4 py-2.5 text-sm bg-white border rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
-                error ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
-              }`}
-            >
-              <option value="">-- Choose a time slot --</option>
-              {visibleOptions.map((opt) => {
-                const rem = getRemainingSpots(opt);
-                const capText =
-                  disabled && opt.capacity
-                    ? ` (Max ${opt.capacity})`
-                    : rem !== null
-                    ? ` (${rem} ${rem === 1 ? 'spot' : 'spots'} left)`
-                    : '';
-                return (
-                  <option key={opt.id} value={opt.value}>
-                    {opt.label}{capText}
-                  </option>
-                );
-              })}
-            </select>
+            <div className="space-y-2">
+              <select
+                value={value || ''}
+                disabled={disabled}
+                onChange={(e) => onChange?.(e.target.value)}
+                className={`w-full px-4 py-2.5 text-sm bg-white border rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all ${
+                  error ? 'border-rose-400 bg-rose-50/20' : 'border-slate-200'
+                }`}
+              >
+                <option value="">-- Choose a time slot --</option>
+                {visibleOptions.map((opt) => {
+                  const rem = getRemainingSpots(opt);
+                  const capText =
+                    disabled && opt.capacity
+                      ? ` (Max ${opt.capacity})`
+                      : rem !== null
+                      ? ` (${rem} ${rem === 1 ? 'spot' : 'spots'} left)`
+                      : '';
+                  return (
+                    <option key={opt.id} value={opt.value}>
+                      {opt.label}{capText}
+                    </option>
+                  );
+                })}
+              </select>
+              {disabled && visibleOptions.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {visibleOptions.map((opt) => (
+                    <span
+                      key={opt.id}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-semibold text-slate-700"
+                    >
+                      <span>{opt.label}</span>
+                      {opt.capacity ? (
+                        <span className="text-indigo-700 font-bold">· Max {opt.capacity}</span>
+                      ) : null}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
           );
         })()}
 
@@ -490,9 +508,18 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
                   key={opt.id}
                   className={`rounded-xl border transition-all ${
                     isSelected
-                      ? 'border-indigo-600 bg-indigo-50/40 text-indigo-900 shadow-xs'
+                      ? 'shadow-xs font-semibold'
                       : 'border-slate-200 hover:border-slate-300 bg-white text-slate-700'
                   }`}
+                  style={
+                    isSelected
+                      ? {
+                          borderColor: accentColor,
+                          backgroundColor: `${accentColor}10`,
+                          color: '#0f172a',
+                        }
+                      : undefined
+                  }
                 >
                   <label className="flex items-center gap-3 p-3 text-sm font-medium cursor-pointer select-none">
                     <input
@@ -508,7 +535,8 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
                           onChange?.(opt.value);
                         }
                       }}
-                      className="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
+                      style={{ accentColor }}
+                      className="w-4 h-4 border-slate-300"
                     />
                     <span className="flex-1">{opt.label}</span>
                     {(disabled && opt.capacity) ? (
@@ -603,9 +631,18 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
                   key={opt.id}
                   className={`rounded-xl border transition-all ${
                     isChecked
-                      ? 'border-indigo-600 bg-indigo-50/40 text-indigo-900 shadow-xs'
+                      ? 'shadow-xs font-semibold'
                       : 'border-slate-200 hover:border-slate-300 bg-white text-slate-700'
                   }`}
+                  style={
+                    isChecked
+                      ? {
+                          borderColor: accentColor,
+                          backgroundColor: `${accentColor}10`,
+                          color: '#0f172a',
+                        }
+                      : undefined
+                  }
                 >
                   <label className="flex items-center gap-3 p-3 text-sm font-medium cursor-pointer select-none">
                     <input
@@ -627,7 +664,8 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
                           }
                         }
                       }}
-                      className="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500"
+                      style={{ accentColor }}
+                      className="w-4 h-4 rounded border-slate-300"
                     />
                     <span className="flex-1">{opt.label}</span>
                     {(disabled && opt.capacity) ? (
@@ -758,11 +796,12 @@ export const FieldRenderer: React.FC<FieldRendererProps> = ({
               type="button"
               disabled={disabled}
               onClick={() => onChange?.(true)}
-              className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold border transition-all ${
+              className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold border transition-all cursor-pointer ${
                 value === true
-                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm shadow-indigo-200'
+                  ? 'text-white shadow-sm'
                   : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
               }`}
+              style={value === true ? { backgroundColor: accentColor, borderColor: accentColor } : undefined}
             >
               <Check className="w-4 h-4" />
               Yes

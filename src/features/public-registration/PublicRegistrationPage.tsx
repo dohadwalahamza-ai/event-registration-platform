@@ -94,11 +94,11 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
     setPaymentScreenshotSizeKB(null);
     setIsProcessingReceipt(false);
 
-    // Fetch live slot availability when any field has capacity limits
+    // Fetch live slot availability when any field has capacity limits (in both Live & Preview modes)
     const hasCappedFields = (form.fields || []).some((f) =>
       (f.options || []).some((o) => typeof o.capacity === 'number' && o.capacity > 0)
     );
-    if (!isPreview && hasCappedFields) {
+    if (hasCappedFields) {
       StorageService.getSlotAvailability(form.id)
         .then((counts) => setSlotCounts(counts))
         .catch(() => {});
@@ -161,6 +161,30 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
     };
   }, [form.title, form.description, form.slug, form.id, form.cover_image_url]);
 
+  // Refresh slot availability when user switches back to this tab
+  useEffect(() => {
+    const hasCappedFields = (form.fields || []).some((f) =>
+      (f.options || []).some((o) => typeof o.capacity === 'number' && o.capacity > 0)
+    );
+    if (!hasCappedFields || typeof window === 'undefined') return;
+
+    const refreshCounts = () => {
+      StorageService.getSlotAvailability(form.id)
+        .then((counts) => setSlotCounts(counts))
+        .catch(() => {});
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshCounts();
+    };
+    window.addEventListener('focus', refreshCounts);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', refreshCounts);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [form.id, form.fields]);
+
   const fields = form.fields || [];
   const theme: FormThemeConfig = parseThemeConfig(form.theme_config);
   const paymentConfig = theme.payment?.enabled ? theme.payment : null;
@@ -194,6 +218,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
   const accentColor = theme.accentColor || '#4f46e5';
   const backgroundStyle = theme.backgroundStyle || 'banner_glass';
   const customBackgroundColor = theme.customBackgroundColor || '#0f172a';
+  const customBackgroundImage = theme.customBackgroundImage || '';
 
   // Guaranteed banner image URL with reliable high-resolution sports/event fallback
   const bannerImageUrl =
@@ -218,12 +243,35 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
       : null;
 
   // Dynamic background atmosphere styling based on themeConfig.backgroundStyle
-  const getThemeAtmosphere = (bg: string, accent: string, customBg: string) => {
+  const getThemeAtmosphere = (bg: string, accent: string, customBg: string, customBgImg: string) => {
     switch (bg) {
+      case 'custom_image':
+        return {
+          isBannerGlass: false,
+          isSolidColor: false,
+          isDarkSurface: true,
+          wrapperClass: 'text-slate-900',
+          wrapperStyle: {
+            backgroundColor: '#0b0f19',
+            backgroundImage: customBgImg
+              ? `linear-gradient(rgba(11, 15, 25, 0.56), rgba(11, 15, 25, 0.76)), url(${customBgImg})`
+              : `linear-gradient(rgba(11, 15, 25, 0.72), rgba(11, 15, 25, 0.85)), url(${bannerImageUrl})`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            backgroundAttachment: 'fixed',
+          },
+          cardClass: 'bg-white/95 backdrop-blur-xl border border-white/60 text-slate-900 shadow-2xl',
+          headingClass: 'text-slate-950',
+          descClass: 'text-slate-700',
+          metaBadgeClass: 'bg-white/95 border-white/70 text-slate-900 shadow-md backdrop-blur-md',
+          borderClass: 'border-slate-200/80',
+          footerText: 'text-white/90',
+        };
       case 'banner_glass':
         return {
           isBannerGlass: true,
           isSolidColor: false,
+          isDarkSurface: true,
           wrapperClass: 'text-slate-900',
           wrapperStyle: {
             backgroundColor: '#0b0f19',
@@ -235,7 +283,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
           cardClass: 'bg-white/95 backdrop-blur-xl border border-white/60 text-slate-900 shadow-2xl',
           headingClass: 'text-slate-950',
           descClass: 'text-slate-700',
-          metaBadgeClass: 'bg-white/90 border-slate-200 text-slate-800 shadow-xs',
+          metaBadgeClass: 'bg-white/95 border-white/70 text-slate-900 shadow-md backdrop-blur-md',
           borderClass: 'border-slate-200/80',
           footerText: 'text-white/80',
         };
@@ -243,6 +291,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
         return {
           isBannerGlass: false,
           isSolidColor: true,
+          isDarkSurface: true,
           wrapperClass: 'text-slate-900',
           wrapperStyle: {
             backgroundColor: customBg,
@@ -251,7 +300,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
           cardClass: 'bg-white border-slate-200 text-slate-900 shadow-2xl',
           headingClass: 'text-slate-900',
           descClass: 'text-slate-600',
-          metaBadgeClass: 'bg-slate-50 border-slate-200 text-slate-700',
+          metaBadgeClass: 'bg-white/95 border-white/70 text-slate-900 shadow-md',
           borderClass: 'border-slate-100',
           footerText: 'text-slate-300',
         };
@@ -259,6 +308,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
         return {
           isBannerGlass: false,
           isSolidColor: false,
+          isDarkSurface: true,
           wrapperClass: 'text-slate-900',
           wrapperStyle: {
             backgroundColor: '#0f172a',
@@ -270,7 +320,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
           cardClass: 'bg-white/95 border-white/40 text-slate-900 shadow-2xl backdrop-blur-md',
           headingClass: 'text-slate-900',
           descClass: 'text-slate-600',
-          metaBadgeClass: 'bg-slate-50 border-slate-200 text-slate-700',
+          metaBadgeClass: 'bg-white/95 border-white/70 text-slate-900 shadow-md backdrop-blur-md',
           borderClass: 'border-slate-100',
           footerText: 'text-white/80',
         };
@@ -278,6 +328,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
         return {
           isBannerGlass: false,
           isSolidColor: false,
+          isDarkSurface: true,
           wrapperClass: 'bg-[#090d16] text-slate-100',
           wrapperStyle: {
             backgroundColor: '#090d16',
@@ -289,7 +340,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
           cardClass: 'bg-slate-900/95 border-slate-800 text-slate-100 shadow-2xl',
           headingClass: 'text-white',
           descClass: 'text-slate-300',
-          metaBadgeClass: 'bg-slate-800 border-slate-700 text-slate-200',
+          metaBadgeClass: 'bg-slate-800/95 border-slate-700 text-slate-100 shadow-lg',
           borderClass: 'border-slate-800',
           footerText: 'text-slate-400',
         };
@@ -297,6 +348,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
         return {
           isBannerGlass: false,
           isSolidColor: false,
+          isDarkSurface: false,
           wrapperClass: 'bg-[#fff7ed] text-slate-900',
           wrapperStyle: {
             backgroundColor: '#fff7ed',
@@ -308,7 +360,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
           cardClass: 'bg-white border-amber-200/80 text-slate-900 shadow-md',
           headingClass: 'text-slate-900',
           descClass: 'text-slate-600',
-          metaBadgeClass: 'bg-amber-50/80 border-amber-200 text-amber-900',
+          metaBadgeClass: 'bg-white/95 border-amber-200 text-slate-900 shadow-sm',
           borderClass: 'border-amber-100',
           footerText: 'text-slate-600',
         };
@@ -316,6 +368,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
         return {
           isBannerGlass: false,
           isSolidColor: false,
+          isDarkSurface: false,
           wrapperClass: 'bg-[#f0fdf4] text-slate-900',
           wrapperStyle: {
             backgroundColor: '#f0fdf4',
@@ -327,7 +380,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
           cardClass: 'bg-white border-emerald-200/80 text-slate-900 shadow-md',
           headingClass: 'text-slate-900',
           descClass: 'text-slate-600',
-          metaBadgeClass: 'bg-emerald-50/80 border-emerald-200 text-emerald-900',
+          metaBadgeClass: 'bg-white/95 border-emerald-200 text-slate-900 shadow-sm',
           borderClass: 'border-emerald-100',
           footerText: 'text-slate-600',
         };
@@ -335,6 +388,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
         return {
           isBannerGlass: false,
           isSolidColor: false,
+          isDarkSurface: false,
           wrapperClass: 'bg-[#f0f9ff] text-slate-900',
           wrapperStyle: {
             backgroundColor: '#f0f9ff',
@@ -346,7 +400,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
           cardClass: 'bg-white border-sky-200/80 text-slate-900 shadow-md',
           headingClass: 'text-slate-900',
           descClass: 'text-slate-600',
-          metaBadgeClass: 'bg-sky-50/80 border-sky-200 text-sky-900',
+          metaBadgeClass: 'bg-white/95 border-sky-200 text-slate-900 shadow-sm',
           borderClass: 'border-sky-100',
           footerText: 'text-slate-600',
         };
@@ -354,6 +408,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
         return {
           isBannerGlass: false,
           isSolidColor: false,
+          isDarkSurface: false,
           wrapperClass: 'bg-slate-200 text-slate-900',
           wrapperStyle: {
             backgroundColor: '#e2e8f0',
@@ -361,7 +416,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
           cardClass: 'bg-white border-slate-300 text-slate-900 shadow-sm',
           headingClass: 'text-slate-900',
           descClass: 'text-slate-600',
-          metaBadgeClass: 'bg-slate-100 border-slate-200 text-slate-700',
+          metaBadgeClass: 'bg-white border-slate-300 text-slate-900 shadow-sm',
           borderClass: 'border-slate-200',
           footerText: 'text-slate-500',
         };
@@ -370,6 +425,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
         return {
           isBannerGlass: false,
           isSolidColor: false,
+          isDarkSurface: false,
           wrapperClass: 'bg-slate-100 text-slate-900',
           wrapperStyle: {
             backgroundColor: '#f1f5f9',
@@ -381,14 +437,14 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
           cardClass: 'bg-white border-slate-200/90 text-slate-900 shadow-md',
           headingClass: 'text-slate-900',
           descClass: 'text-slate-600',
-          metaBadgeClass: 'bg-slate-50 border-slate-200 text-slate-700',
+          metaBadgeClass: 'bg-white border-slate-200 text-slate-900 shadow-sm',
           borderClass: 'border-slate-100',
           footerText: 'text-slate-500',
         };
     }
   };
 
-  const atmosphere = getThemeAtmosphere(backgroundStyle, accentColor, customBackgroundColor);
+  const atmosphere = getThemeAtmosphere(backgroundStyle, accentColor, customBackgroundColor, customBackgroundImage);
 
   // Synchronize document body background with active event theme
   useEffect(() => {
@@ -689,6 +745,28 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
       setSubmissionId(subId);
       setIsSuccess(true);
 
+      // Immediately deduct/increment selected slot counts locally so capacity updates instantaneously (in both Live & Preview)
+      setSlotCounts((prev) => {
+        const next: Record<string, Record<string, number>> = { ...prev };
+        for (const f of fields) {
+          const hasCap = (f.options || []).some((o) => typeof o.capacity === 'number' && o.capacity > 0);
+          if (!hasCap) continue;
+          const ans = sanitized[f.field_key];
+          if (ans === undefined || ans === null || ans === '') continue;
+          const selected = Array.isArray(ans) ? ans.map(String) : [String(ans)];
+          next[f.field_key] = { ...(next[f.field_key] || {}) };
+          for (const val of selected) {
+            next[f.field_key][val] = (next[f.field_key][val] || 0) + 1;
+          }
+        }
+        return next;
+      });
+      if (!isPreview) {
+        StorageService.getSlotAvailability(form.id)
+          .then((counts) => setSlotCounts(counts))
+          .catch(() => {});
+      }
+
       // Scroll to top to ensure success message is immediately visible
       if (typeof window !== 'undefined') {
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -737,11 +815,9 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
     setPaymentTxnId('');
     setPaymentScreenshot(null);
     setPaymentScreenshotSizeKB(null);
-    if (!isPreview) {
-      StorageService.getSlotAvailability(form.id)
-        .then((counts) => setSlotCounts(counts))
-        .catch(() => {});
-    }
+    StorageService.getSlotAvailability(form.id)
+      .then((counts) => setSlotCounts(counts))
+      .catch(() => {});
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -1135,8 +1211,9 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
       )}
 
       <div className="max-w-2xl mx-auto space-y-6 relative z-10">
-        {/* Event Header Banner Card */}
+        {/* Event Header Banner Card with Brand Accent Top Bar */}
         <div className={`rounded-3xl border overflow-hidden shadow-xl transition-all duration-300 ${atmosphere.cardClass}`}>
+          <div className="h-1.5 w-full" style={{ backgroundColor: accentColor }} />
           {/* Banner Cover Image */}
           <div className="w-full h-44 sm:h-64 relative overflow-hidden bg-slate-900 group">
             <img
@@ -1194,15 +1271,21 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
             <div className={`grid ${gridColsClass} gap-3`}>
               {/* Event Date */}
               {eventDate && (
-                <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20">
-                  <div className="p-2.5 rounded-xl bg-indigo-600 text-white shadow-xs shrink-0">
+                <div className={`flex items-start gap-3 p-3.5 rounded-2xl border transition-all ${atmosphere.metaBadgeClass}`}>
+                  <div
+                    className="p-2.5 rounded-xl text-white shadow-xs shrink-0"
+                    style={{ backgroundColor: accentColor }}
+                  >
                     <Calendar className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+                    <span
+                      className="block text-[10px] font-bold uppercase tracking-wider"
+                      style={{ color: accentColor }}
+                    >
                       Event Date
                     </span>
-                    <span className="block text-xs sm:text-sm font-bold text-indigo-950 truncate mt-0.5">
+                    <span className={`block text-xs sm:text-sm font-bold truncate mt-0.5 ${atmosphere.headingClass}`}>
                       {new Date(eventDate).toLocaleDateString(undefined, {
                         weekday: 'short',
                         month: 'short',
@@ -1210,7 +1293,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                         year: 'numeric',
                       })}
                     </span>
-                    <span className="block text-[10px] font-semibold text-indigo-700/80 mt-0.5">
+                    <span className={`block text-[10px] font-semibold mt-0.5 ${atmosphere.descClass}`}>
                       Starts at {new Date(eventDate).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
                     </span>
                   </div>
@@ -1219,18 +1302,18 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
 
               {/* Event Venue */}
               {venue && (
-                <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
+                <div className={`flex items-start gap-3 p-3.5 rounded-2xl border transition-all ${atmosphere.metaBadgeClass}`}>
                   <div className="p-2.5 rounded-xl bg-emerald-600 text-white shadow-xs shrink-0">
                     <MapPin className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-600">
                       Location & Venue
                     </span>
-                    <span className="block text-xs sm:text-sm font-bold text-emerald-950 truncate mt-0.5" title={venue}>
+                    <span className={`block text-xs sm:text-sm font-bold truncate mt-0.5 ${atmosphere.headingClass}`} title={venue}>
                       {venue}
                     </span>
-                    <span className="block text-[10px] font-semibold text-emerald-700/80 mt-0.5">
+                    <span className={`block text-[10px] font-semibold mt-0.5 ${atmosphere.descClass}`}>
                       In-person Event
                     </span>
                   </div>
@@ -1239,22 +1322,22 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
 
               {/* Registration Deadline */}
               {deadline && (
-                <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20">
+                <div className={`flex items-start gap-3 p-3.5 rounded-2xl border transition-all ${atmosphere.metaBadgeClass}`}>
                   <div className="p-2.5 rounded-xl bg-amber-600 text-white shadow-xs shrink-0">
                     <Clock className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-amber-600">
                       Registration Deadline
                     </span>
-                    <span className="block text-xs sm:text-sm font-bold text-amber-950 truncate mt-0.5">
+                    <span className={`block text-xs sm:text-sm font-bold truncate mt-0.5 ${atmosphere.headingClass}`}>
                       {new Date(deadline).toLocaleDateString(undefined, {
                         weekday: 'short',
                         month: 'short',
                         day: 'numeric',
                       })}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-200/60 px-2 py-0.5 rounded-full mt-1">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-900 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-full mt-1">
                       ⏳ Closes at {new Date(deadline).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
                     </span>
                   </div>
@@ -1263,6 +1346,35 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
             </div>
           );
         })()}
+
+        {/* Clear Payment Step Banner even on 1-section forms */}
+        {paymentConfig?.enabled && !hasMultipleSections && (
+          <div className={`rounded-2xl p-4 border shadow-sm flex flex-wrap items-center justify-between gap-3 ${atmosphere.cardClass}`}>
+            <div className="flex items-center gap-2.5 text-xs">
+              <span
+                className="px-2.5 py-1 rounded-full font-bold border"
+                style={
+                  !isPaymentStep
+                    ? { backgroundColor: accentColor, color: '#fff', borderColor: accentColor }
+                    : { backgroundColor: `${accentColor}15`, color: accentColor, borderColor: `${accentColor}40` }
+                }
+              >
+                {!isPaymentStep ? '1. Registration Details' : '✓ 1. Details Complete'}
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+              <span
+                className="px-2.5 py-1 rounded-full font-bold border"
+                style={
+                  isPaymentStep
+                    ? { backgroundColor: accentColor, color: '#fff', borderColor: accentColor }
+                    : { backgroundColor: 'transparent', color: '#64748b', borderColor: '#cbd5e1' }
+                }
+              >
+                2. Payment ({formatCurrencyAmount(paymentConfig.amount, paymentConfig.currency || 'INR')}) &amp; Submit
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Multi-Section Step Progress Indicator (Visible in Mode B — Step-by-step, hidden during payment step) */}
         {!isPaymentStep && isStepByStep && hasMultipleSections && (() => {
@@ -1342,11 +1454,13 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                       size="sm"
                       variant="primary"
                       onClick={handleSubmit}
-                      rightIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
+                      rightIcon={paymentConfig?.enabled ? <ArrowRight className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                       className="flex-1 sm:flex-initial"
                       style={{ backgroundColor: accentColor }}
                     >
-                      Submit Registration
+                      {paymentConfig?.enabled
+                        ? `Proceed to Payment (${formatCurrencyAmount(paymentConfig.amount, paymentConfig.currency || 'INR')})`
+                        : 'Submit Registration'}
                     </Button>
                   )}
                 </div>

@@ -403,8 +403,10 @@ export function parseThemeConfig(raw: any): FormThemeConfig {
       backgroundStyle: val.backgroundStyle || 'banner_glass',
       borderRadius: val.borderRadius || 'xl',
       customBackgroundColor: val.customBackgroundColor || '#0f172a',
+      customBackgroundImage: val.customBackgroundImage || '',
       presentationMode: val.presentationMode || 'step_by_step',
       section_routes: val.section_routes,
+      payment: val.payment,
     };
   }
   return {
@@ -445,9 +447,17 @@ export function packFormToUrlPayload(form: Form): string {
         d: f.description || '',
         p: f.placeholder || '',
         r: f.required ? 1 : 0,
-        o: f.options ? f.options.map((o) => ({ i: o.id, l: o.label, v: o.value })) : undefined,
+        o: f.options
+          ? f.options.map((o) => ({
+              i: o.id,
+              l: o.label,
+              v: o.value,
+              ...(typeof o.capacity === 'number' && o.capacity > 0 ? { cap: o.capacity } : {}),
+            }))
+          : undefined,
         vld: f.validation_rules,
         cnd: f.conditional_rules,
+        cfg: f.configuration,
         so: f.sort_order,
       })),
     };
@@ -512,10 +522,12 @@ export function unpackFormFromUrlPayload(payload: string): Form | null {
               id: o.i || `opt-${Math.random().toString(36).substring(2, 6)}`,
               label: o.l || o.label || '',
               value: o.v || o.value || '',
+              ...(typeof o.cap === 'number' ? { capacity: o.cap } : {}),
             }))
           : undefined,
         validation_rules: f.vld,
         conditional_rules: f.cnd,
+        configuration: f.cfg,
         sort_order: f.so ?? idx + 1,
       })),
     };
@@ -833,8 +845,17 @@ export class StorageService {
       return null;
     }
 
+    const isFreshRequest =
+      typeof window !== 'undefined' &&
+      (window.location.search.includes('preview=true') ||
+        window.location.search.includes('_t=') ||
+        window.location.search.includes('fresh') ||
+        window.location.hash.includes('preview=true'));
+
     // 0. Check isolated in-memory cache for this specific form ID / slug
-    const cachedEntry = publicFormCache.get(cleanSlug) || (coreSlug ? publicFormCache.get(coreSlug) : null);
+    const cachedEntry = !isFreshRequest
+      ? publicFormCache.get(cleanSlug) || (coreSlug ? publicFormCache.get(coreSlug) : null)
+      : null;
     if (cachedEntry && Date.now() - cachedEntry.timestamp < PUBLIC_FORM_CACHE_TTL_MS) {
       return cachedEntry.form;
     }
@@ -882,8 +903,8 @@ export class StorageService {
     // 0c. Primary: Query Vercel Postgres API
     try {
       const apiForm =
-        (await apiGetFormBySlug(cleanSlug)) ||
-        (coreSlug && coreSlug !== cleanSlug ? await apiGetFormBySlug(coreSlug) : null);
+        (await apiGetFormBySlug(cleanSlug, isFreshRequest)) ||
+        (coreSlug && coreSlug !== cleanSlug ? await apiGetFormBySlug(coreSlug, isFreshRequest) : null);
       if (apiForm && !isDeletedForm(apiForm, deletedIds)) {
         const parsedTheme = parseThemeConfig(apiForm.theme_config);
         const resolved: Form = {
@@ -1154,8 +1175,12 @@ export class StorageService {
       updated_at: new Date().toISOString(),
     };
 
-    // Primary: Save to Vercel Postgres API
-    apiSaveForm(updatedForm).catch((err) => console.warn('Vercel API saveForm error:', err));
+    // Primary: Save to Vercel Postgres API and await completion so Preview & Public URL see changes immediately
+    try {
+      await apiSaveForm(updatedForm);
+    } catch (err) {
+      console.warn('Vercel API saveForm error:', err);
+    }
 
     const supabase = getSupabaseClient();
     if (supabase) {

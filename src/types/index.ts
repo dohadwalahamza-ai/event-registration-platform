@@ -86,6 +86,7 @@ export interface FormField {
 export type FormBackgroundStyle =
   | 'banner_glass'
   | 'solid_color'
+  | 'custom_image'
   | 'midnight_dark'
   | 'vibrant_gradient'
   | 'sunset_warm'
@@ -115,6 +116,7 @@ export interface FormThemeConfig {
   themeMode: 'light' | 'clean' | 'dark';
   backgroundStyle?: FormBackgroundStyle;
   customBackgroundColor?: string;
+  customBackgroundImage?: string;
   fontFamily?: string;
   borderRadius: 'sm' | 'md' | 'lg' | 'xl';
   presentationMode?: 'all_at_once' | 'step_by_step';

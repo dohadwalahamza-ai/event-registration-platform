@@ -75,44 +75,64 @@ export const FormBuilderView: React.FC<FormBuilderViewProps> = ({
   const latestFormRef = React.useRef<Form>(form);
   latestFormRef.current = form;
   const isSavingRef = React.useRef<boolean>(false);
+  const activeSavePromiseRef = React.useRef<Promise<void> | null>(null);
   const pendingSaveRef = React.useRef<boolean>(false);
   const autosaveTimeoutRef = React.useRef<any>(null);
 
-  // Core persistence handler that guards against overlapping saves
-  const executePersist = async (formToSave: Form, isExplicitAction: boolean = false) => {
-    if (isSavingRef.current) {
+  // Core persistence handler that guarantees waiting for any in-flight save + persisting freshest edits
+  const executePersist = async (formToSave: Form, isExplicitAction: boolean = false): Promise<void> => {
+    if (autosaveTimeoutRef.current) {
+      clearTimeout(autosaveTimeoutRef.current);
+      autosaveTimeoutRef.current = null;
+    }
+
+    if (isSavingRef.current && activeSavePromiseRef.current) {
       pendingSaveRef.current = true;
+      await activeSavePromiseRef.current;
+      // Ensure the latest form state is persisted after the in-flight save completes
+      const freshest = latestFormRef.current;
+      if (JSON.stringify(freshest) !== lastSavedJsonRef.current) {
+        await executePersist(freshest, isExplicitAction);
+      }
       return;
     }
 
-    isSavingRef.current = true;
-    setIsSaving(true);
-    setSaveStatus('saving');
-    setSaveErrorMsg(null);
+    const runSave = async () => {
+      isSavingRef.current = true;
+      setIsSaving(true);
+      setSaveStatus('saving');
+      setSaveErrorMsg(null);
 
-    try {
-      await onSaveForm(formToSave);
-      lastSavedJsonRef.current = JSON.stringify(formToSave);
-      setSaveStatus('saved');
-      setHasUnsavedChanges(false);
-      setIsDraftSaved(true);
-    } catch (err: any) {
-      console.warn('Autosave error:', err);
-      setSaveStatus('error');
-      setSaveErrorMsg(err?.message || 'Save failed');
-      if (isExplicitAction) {
-        error('Save Failed', 'Could not save form configuration. Please retry.');
-      }
-    } finally {
-      isSavingRef.current = false;
-      setIsSaving(false);
+      try {
+        await onSaveForm(formToSave);
+        lastSavedJsonRef.current = JSON.stringify(formToSave);
+        setSaveStatus('saved');
+        setHasUnsavedChanges(false);
+        setIsDraftSaved(true);
+      } catch (err: any) {
+        console.warn('Autosave error:', err);
+        setSaveStatus('error');
+        setSaveErrorMsg(err?.message || 'Save failed');
+        if (isExplicitAction) {
+          error('Save Failed', 'Could not save form configuration. Please retry.');
+        }
+      } finally {
+        isSavingRef.current = false;
+        setIsSaving(false);
 
-      if (pendingSaveRef.current) {
-        pendingSaveRef.current = false;
-        // Trigger another save with the freshest pending edits
-        setTimeout(() => executePersist(latestFormRef.current), 50);
+        if (pendingSaveRef.current) {
+          pendingSaveRef.current = false;
+          const freshest = latestFormRef.current;
+          if (JSON.stringify(freshest) !== lastSavedJsonRef.current) {
+            setTimeout(() => executePersist(freshest), 50);
+          }
+        }
       }
-    }
+    };
+
+    const promise = runSave();
+    activeSavePromiseRef.current = promise;
+    await promise;
   };
 
   // Debounced Autosave Effect
@@ -155,13 +175,18 @@ export const FormBuilderView: React.FC<FormBuilderViewProps> = ({
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [hasUnsavedChanges]);
 
-  // Synchronize state when initialForm updates externally
+  // Synchronize state ONLY when switching to a different form ID (never wipe in-progress edits on autosave)
+  const prevInitialIdRef = React.useRef<string>(initialForm.id);
   React.useEffect(() => {
-    setForm(initialForm);
-    latestFormRef.current = initialForm;
-    lastSavedJsonRef.current = JSON.stringify(initialForm);
-    setHasUnsavedChanges(false);
-  }, [initialForm.id, initialForm.updated_at]);
+    if (initialForm.id !== prevInitialIdRef.current) {
+      prevInitialIdRef.current = initialForm.id;
+      setForm(initialForm);
+      latestFormRef.current = initialForm;
+      lastSavedJsonRef.current = JSON.stringify(initialForm);
+      setHasUnsavedChanges(false);
+      setSelectedFieldId(initialForm.fields?.[0]?.id || null);
+    }
+  }, [initialForm]);
 
   // Add field from palette
   const handleAddField = (type: FormFieldType) => {
@@ -474,10 +499,8 @@ export const FormBuilderView: React.FC<FormBuilderViewProps> = ({
             size="sm"
             variant="outline"
             onClick={async () => {
-              if (hasUnsavedChanges || !isDraftSaved) {
-                await executePersist(latestFormRef.current, true);
-              }
-              window.open(`/e/${form.slug}?preview=true`, '_blank');
+              await executePersist(latestFormRef.current, true);
+              window.open(`/e/${form.slug}?preview=true&_t=${Date.now()}`, '_blank');
             }}
             leftIcon={<ExternalLink className="w-3.5 h-3.5 text-slate-600" />}
             title="Preview live form in a new browser tab"

@@ -9,7 +9,10 @@ interface DatePickerInputProps {
   placeholder?: string;
   minYear?: number;
   maxYear?: number;
+  accentColor?: string;
 }
+
+const CURRENT_YEAR = new Date().getFullYear();
 
 const MONTH_NAMES = [
   'January',
@@ -59,7 +62,8 @@ export const DatePickerInput: React.FC<DatePickerInputProps> = ({
   error,
   placeholder = 'YYYY-MM-DD',
   minYear = 1930,
-  maxYear = new Date().getFullYear() + 15,
+  maxYear = CURRENT_YEAR + 15,
+  accentColor = '#4f46e5',
 }) => {
   const parsed = parseIsoDate(value);
   const now = new Date();
@@ -174,7 +178,14 @@ export const DatePickerInput: React.FC<DatePickerInputProps> = ({
 
           <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
             {displayFormatted && (
-              <span className="hidden sm:inline text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100">
+              <span
+                className="hidden sm:inline text-[11px] font-semibold px-2 py-0.5 rounded-md border"
+                style={{
+                  color: accentColor,
+                  backgroundColor: `${accentColor}12`,
+                  borderColor: `${accentColor}30`,
+                }}
+              >
                 {displayFormatted}
               </span>
             )}
@@ -225,7 +236,12 @@ export const DatePickerInput: React.FC<DatePickerInputProps> = ({
                 value={viewYear}
                 onChange={(e) => setViewYear(Number(e.target.value))}
                 aria-label="Select year"
-                className="w-22 px-2 py-1.5 text-xs font-bold text-indigo-700 bg-indigo-50/70 border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
+                className="w-22 px-2 py-1.5 text-xs font-bold rounded-lg border focus:outline-none cursor-pointer"
+                style={{
+                  color: accentColor,
+                  backgroundColor: `${accentColor}12`,
+                  borderColor: `${accentColor}40`,
+                }}
               >
                 {years.map((y) => (
                   <option key={y} value={y}>
@@ -277,11 +293,18 @@ export const DatePickerInput: React.FC<DatePickerInputProps> = ({
                   onClick={() => handleSelectDay(day)}
                   className={`h-8 w-full rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                     isSelected
-                      ? 'bg-indigo-600 text-white shadow-xs'
+                      ? 'text-white shadow-xs'
                       : isToday
-                      ? 'bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100'
+                      ? 'border hover:opacity-90'
                       : 'text-slate-700 hover:bg-slate-100'
                   }`}
+                  style={
+                    isSelected
+                      ? { backgroundColor: accentColor }
+                      : isToday
+                      ? { backgroundColor: `${accentColor}12`, color: accentColor, borderColor: `${accentColor}40` }
+                      : undefined
+                  }
                 >
                   {day}
                 </button>
@@ -298,7 +321,8 @@ export const DatePickerInput: React.FC<DatePickerInputProps> = ({
                 setViewMonth(now.getMonth());
                 handleSelectDay(now.getDate());
               }}
-              className="text-indigo-600 hover:text-indigo-800 font-bold cursor-pointer"
+              className="font-bold cursor-pointer hover:underline"
+              style={{ color: accentColor }}
             >
               Today
             </button>
